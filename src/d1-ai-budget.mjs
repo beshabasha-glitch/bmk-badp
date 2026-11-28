@@ -1,6 +1,6 @@
 export const budgetSchema='CREATE TABLE IF NOT EXISTS ai_daily_budget (provider TEXT NOT NULL, day INTEGER NOT NULL, requests INTEGER NOT NULL, units INTEGER NOT NULL, PRIMARY KEY(provider,day))';
-const dailyRequests = 3;
-const dailyUnits = 8000;
+const dailyRequests = 8;
+const dailyUnits = 20000;
 export function d1AiBudget(db){
  if(!db?.prepare)throw Error('budget_storage_required');
  return Object.freeze({async reserve({providerId,inputBytes,maxCompletionTokens}={}){
