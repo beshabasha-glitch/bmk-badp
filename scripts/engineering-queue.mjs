@@ -75,6 +75,8 @@ async function inspectIdleRepository() {
     day,base,digest('docs/MASTER_BLUEPRINT.md'),digest('docs/operating-charter.md'),
     /^[a-f0-9]{40}$/.test(live?.sourceSha??'')?live.sourceSha:null,official,status,run);
   console.log('Recorded repository, policy and deployment inspection');
+  // Read-only findings are persisted as a workflow artifact, never executable tasks.
+  execFileSync(process.execPath,['scripts/repository-discovery.mjs',process.env.RUNNER_TEMP+'/repository-discovery.json'],{timeout:30000,stdio:'inherit'});
 }
 async function isPaused() {
   const [state]=await query('SELECT paused FROM engineering_control WHERE id=1');

@@ -41,6 +41,19 @@ jobs:
             echo 'ready=true' >> "$GITHUB_OUTPUT"
             sha256sum "$RUNNER_TEMP/engineering-candidate.json" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
           fi
+      - name: Detect repository discovery report
+        id: discovery
+        run: |
+          if test -f "$RUNNER_TEMP/repository-discovery.json"; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.discovery.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repository-discovery-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/repository-discovery.json
+          retention-days: 7
+          if-no-files-found: error
       - if: steps.candidate.outputs.ready == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
