@@ -7,6 +7,7 @@ const report=()=>discoverRepository({base,paths:['src/a.mjs','.github/workflows/
 test('produces stable prioritized research work orders without execution authority',()=>{
  const r=report(),p=planDiscovery(r);
  assert.equal(p.length,2);assert.equal(p[0].risk,'high');
+ assert.equal(p[0].research,'https://docs.github.com/en/actions/reference/security/secure-use');
  assert.ok(p.every(x=>x.executionAuthorized===false&&x.status==='research-required'));
  assert.deepEqual(p,planDiscovery(r));
 });
