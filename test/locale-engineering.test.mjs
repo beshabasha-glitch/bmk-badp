@@ -48,6 +48,7 @@ test('model prompt specifies exact safe locale values and accepts only validated
       {OPENROUTER_API_KEY:'fixture'},(...args)=>events.push(args));
   } finally { globalThis.fetch=originalFetch; }
   assert.deepEqual(JSON.parse(sent.messages[1].content).acceptedValues,{enLight:'☀ Light',enDark:'◐ Dark',arLight:'☀ فاتح',arDark:'◐ داكن'});
+  assert.equal(sent.response_format.json_schema.name,'badp_locale_theme');
   assert.equal(result.provider,'openrouter-free');
   assert.equal(candidate('theme-actions','export default {"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ Light","arDark":"◐ Dark"};',result.proposal).includes('فاتح'),true);
   assert.equal(events[0][1],'accepted');

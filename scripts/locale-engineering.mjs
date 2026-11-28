@@ -97,7 +97,7 @@ export async function generate(kind, source, db, env, record, previousReason) {
     usage=undefined;
     let proposal;
     try {
-      proposal = await send({messages,jsonOutput:true});
+      proposal = await send({messages,jsonOutput:true,phase:kind==='theme-actions'?'locale_theme':'locale_language'});
       candidate(kind,source,proposal);
     } catch (error) {
       // Keep a reason code only. Model output, prompts and credentials stay out of logs.
