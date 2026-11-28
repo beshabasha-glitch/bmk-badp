@@ -195,6 +195,14 @@ function client() {
         link.href='https://github.com/bmkamel/bmk-badp/pull/'+task.pr;
         line.append(link);
       }
+      line.append(' ',node('small',t('Task ID','معرّف المهمة')+' '+task.id));
+      if(typeof task.merge_sha==='string' && /^[a-f0-9]{40}$/i.test(task.merge_sha)){
+        const link=node('a',t('Merged commit','الالتزام المدمج')+' '+task.merge_sha.slice(0,7));
+        link.href='https://github.com/bmkamel/bmk-badp/commit/'+task.merge_sha;
+        line.append(' ',link);
+      } else {
+        line.append(' ',node('small',t('Merge evidence unavailable','دليل الدمج غير متاح')));
+      }
       if(task.run_id){
         const link=node('a',t(' Run evidence',' سجل التشغيل'));
         link.href='https://github.com/bmkamel/bmk-badp/actions/runs/'+task.run_id;
