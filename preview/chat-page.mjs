@@ -161,17 +161,29 @@ function client() {
       }else discoveryPanel.append(node('p',t('No research work orders were identified.','لم تُكتشف مهام بحث هندسي.')));
       discoveryPanel.append(node('small',t('Findings are review-only and cannot authorize execution.','النتائج للمراجعة فقط ولا تمنح صلاحية التنفيذ.')));
     }
+    renderEngineering({tasks,intake,usage});
+  }
+
+  let engineeringRecords;
+  function renderEngineering(data) {
+    engineeringRecords=data;
+    const {tasks,intake,usage}=data;
     const filter=$('engineering-filter').value;
+    const query=$('engineering-search').value.trim().toLowerCase();
     const records=[...intake,...tasks];
-    const fingerprint=JSON.stringify([records,usage,filter]);
+    const fingerprint=JSON.stringify([records,usage,filter,query]);
     if (fingerprint===refreshEngineering.last) return;
     refreshEngineering.last=fingerprint;
-    const visible=filter==='all'?records:records.filter(task=>task.status===filter);
-    const summary=$('engineering-summary');
-    summary.textContent=t('Recent records','السجلات الأخيرة')+': '+records.length+' · '+
-      t('Queued','في الانتظار')+': '+records.filter(task=>task.status==='queued').length+' · '+
-      t('Running','قيد التنفيذ')+': '+records.filter(task=>task.status==='running').length+' · '+
-      t('Deployment verified','تم التحقق من النشر')+': '+records.filter(task=>task.status==='verified').length;
+    const cards=$('engineering-summary');
+    for(const card of cards.querySelectorAll('button')){
+      const state=card.dataset.state;
+      card.querySelector('strong').textContent=state==='all'?records.length:records.filter(task=>task.status===state).length;
+      card.setAttribute('aria-pressed',String(state===filter));
+    }
+    const visible=records.filter(task=>(filter==='all'||task.status===filter) &&
+      [task.id,task.command,task.kind,task.recipe,task.pr,task.run_id,task.merge_sha]
+        .some(value=>String(value??'').toLowerCase().includes(query)));
+    $('engineering-result-count').textContent=t('Showing','المعروض')+' '+visible.length+' / '+records.length;
     $('engineering-empty').hidden=visible.length!==0;
     $('engineering-history').replaceChildren(...visible.map(task=>{
       const line=node('li');
@@ -264,7 +276,15 @@ function client() {
       $('engineering-error').hidden=false;
     });
   };
-  $('engineering-filter').addEventListener('change',loadEngineering);
+  const renderLatest=()=>{if(engineeringRecords) renderEngineering(engineeringRecords);};
+  $('engineering-filter').addEventListener('change',renderLatest);
+  $('engineering-search').addEventListener('input',renderLatest);
+  $('engineering-summary').addEventListener('click',event=>{
+    const card=event.target.closest('button[data-state]');
+    if(!card) return;
+    $('engineering-filter').value=card.dataset.state;
+    renderLatest();
+  });
   loadEngineering();
   setInterval(() => { if (!document.hidden) { refresh().catch(() => {}); loadEngineering(); } }, 3000);
 }
@@ -287,12 +307,24 @@ h1{font-size:clamp(26px,5vw,42px);margin:8px 0}a{color:var(--accent)}button{bord
 button:disabled{opacity:.6}article{padding:12px 16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--panel);overflow-wrap:anywhere}
 .message{white-space:pre-wrap;font-weight:600}textarea{background:var(--bg);color:inherit;font:inherit;width:100%;min-height:88px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px}
 #composer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}#send{background:#b9e6fc;color:#0c1829;font-weight:700}#error{color:#ffb7a7}small{opacity:.8}input[type=file]{max-width:100%}
+#engineering-heading{margin-block-start:0}section[aria-labelledby=engineering-heading]{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:clamp(14px,3vw,24px);margin-block:18px}
+.project-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:10px;margin-block:12px}
+.project-metrics button{text-align:start;background:var(--bg);display:grid;gap:4px;align-content:start;min-height:92px}
+.project-metrics button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.project-metrics strong{font-size:1.55rem;color:var(--accent)}.project-filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.project-filters label:first-child{flex:1 1 100%;display:grid;gap:4px}.project-filters input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+#engineering-history{list-style:none;padding:0;display:grid;gap:8px}#engineering-history li{border:1px solid var(--line);border-radius:10px;padding:10px;overflow-wrap:anywhere}#engineering-history a,#engineering-history small{margin-inline-end:8px}
 </style><header><strong>BMK BADP</strong><nav><a href="?lang=${ar ? 'en' : 'ar'}">${ar ? 'English' : 'العربية'}</a>
 <form method="post" action="/auth/logout"><button>${t('Sign out','تسجيل الخروج')}</button></form><label for="dashboard-theme">${t('Theme','المظهر')}</label><select id="dashboard-theme"><option value="system">${t('System','النظام')}</option><option value="light">${t('Light','فاتح')}</option><option value="dark">${t('Dark','داكن')}</option></select></nav></header>
 <main><h1>${t('Development chat','محادثة التطوير')}</h1>
 <p>${t('Send a design, report, programming or general request in Arabic or English.','أرسل طلب تصميم أو تقرير أو برمجة أو أي طلب عام بالعربية أو الإنجليزية.')}</p>
 <section aria-labelledby="engineering-heading"><h2 id="engineering-heading">${t('Project dashboard','لوحة متابعة المشروع')}</h2>
-<p id="engineering-summary"></p>
+<div id="engineering-summary" class="project-metrics" role="group" aria-label="${t('Filter recent records','تصفية السجلات الحديثة')}">
+${[['all',t('Recent records','السجلات الحديثة')],['queued',t('Queued','في الانتظار')],['running',t('Running','قيد التنفيذ')],['verified',t('Deployment verified','تم التحقق من النشر')]].map(([state,label])=>`<button type="button" data-state="${state}" aria-pressed="${state==='all'}"><strong>—</strong><span>${label}</span></button>`).join('')}
+</div>
+<div class="project-filters">
+<label for="engineering-search">${t('Search by command, task ID or PR','ابحث بالأمر أو معرّف المهمة أو طلب الدمج')}
+<input id="engineering-search" type="search" dir="auto"></label>
 <label for="engineering-filter">${t('Task status','حالة المهمة')}</label>
 <select id="engineering-filter">
 <option value="all">${t('All statuses','كل الحالات')}</option>
@@ -301,7 +333,8 @@ button:disabled{opacity:.6}article{padding:12px 16px;border:1px solid var(--line
 <option value="paused">${t('Paused','متوقفة')}</option>
 <option value="blocked">${t('Blocked','متعذرة')}</option>
 <option value="verified">${t('Deployment verified','تم التحقق من النشر')}</option>
-</select>
+</select></div>
+<p id="engineering-result-count" role="status"></p>
 <p id="engineering-error" role="status" hidden>${t('Could not refresh project data. Any displayed records are from the last successful refresh.','تعذّر تحديث بيانات المشروع. السجلات الظاهرة، إن وجدت، من آخر تحديث ناجح.')}</p>
 <p id="engineering-empty" hidden>${t('No recent records match this view.','لا توجد سجلات حديثة مطابقة لهذا العرض.')}</p><p>${t('Use “Improve BADP dashboard” to queue the next approved interface change.','أرسل «طور واجهة BADP» لإدراج تحسين الواجهة المعتمد في قائمة التنفيذ.')}</p><button id="engineering-switch" hidden></button><p id="engineering-inspection"></p><div id="engineering-discovery"></div><ul id="engineering-history"></ul></section>
 <section id="history" aria-label="${t('Conversation history','سجل المحادثة')}"></section>
