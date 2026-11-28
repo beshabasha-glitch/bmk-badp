@@ -27,3 +27,7 @@ test('rejects invalid base and oversized inventory',()=>{
  assert.throws(()=>discoverRepository({base:'bad',paths:[],read:()=>''}));
  assert.throws(()=>discoverRepository({base,paths:Array(10001).fill('x'),read:()=>''}));
 });
+test('caps aggregate test inventory bytes',()=>{
+ const paths=Array.from({length:63},(_,i)=>`test/${i}.test.mjs`);
+ assert.throws(()=>discoverRepository({base,paths,read:()=> 'x'.repeat(128000)}),/invalid_test_inventory/);
+});

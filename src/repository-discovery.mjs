@@ -7,9 +7,12 @@ export function discoverRepository({base,paths,read}){
  const known=new Set(inventory);
  const testFiles=inventory.filter(path=>/^test\/.+\.test\.mjs$/.test(path));
  const testReferences=new Map();
+ let testInventoryBytes=0;
  for(const testPath of testFiles){
   const content=read(testPath);
-  if(typeof content!=='string'||Buffer.byteLength(content)>128000)throw Error('invalid_test_inventory');
+  if(typeof content!=='string')throw Error('invalid_test_inventory');
+  testInventoryBytes+=Buffer.byteLength(content);
+  if(testInventoryBytes>8000000)throw Error('invalid_test_inventory');
   testReferences.set(testPath,content);
  }
  const findings=[];
