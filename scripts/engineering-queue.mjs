@@ -62,6 +62,18 @@ function verify(task) {
 }
 async function inspectIdleRepository() {
   const day=Math.floor(Date.now()/86400000);
+  // Additive, isolated evidence table; no execution or approval state is granted.
+  await statement('CREATE TABLE IF NOT EXISTS engineering_discovery_reports (day INTEGER PRIMARY KEY, base_sha TEXT NOT NULL, run_id TEXT NOT NULL, report TEXT NOT NULL)');
+  if (!(await query('SELECT day FROM engineering_discovery_reports WHERE day=?',day)).length) {
+    const reportPath=process.env.RUNNER_TEMP+'/repository-discovery.json';
+    execFileSync(process.execPath,['scripts/repository-discovery.mjs',reportPath],{timeout:30000,stdio:'inherit'});
+    const report=JSON.parse(readFileSync(reportPath,'utf8'));
+    assert.equal(report.base,base);
+    assert.ok(report.findings.length<=100 && report.findings.every(f=>f.executionAuthorized===false && f.status==='review-required'));
+    const serialized=JSON.stringify(report);
+    assert.ok(Buffer.byteLength(serialized)<=100000);
+    await statement('INSERT OR IGNORE INTO engineering_discovery_reports(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',day,base,run,serialized);
+  }
   if ((await query('SELECT day FROM engineering_inspections WHERE day=?',day)).length) return;
   const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
   const official='https://docs.github.com/en/actions/concepts/security/github_token';
@@ -75,8 +87,7 @@ async function inspectIdleRepository() {
     day,base,digest('docs/MASTER_BLUEPRINT.md'),digest('docs/operating-charter.md'),
     /^[a-f0-9]{40}$/.test(live?.sourceSha??'')?live.sourceSha:null,official,status,run);
   console.log('Recorded repository, policy and deployment inspection');
-  // Read-only findings are persisted as a workflow artifact, never executable tasks.
-  execFileSync(process.execPath,['scripts/repository-discovery.mjs',process.env.RUNNER_TEMP+'/repository-discovery.json'],{timeout:30000,stdio:'inherit'});
+
 }
 async function isPaused() {
   const [state]=await query('SELECT paused FROM engineering_control WHERE id=1');
