@@ -1,1 +1,1 @@
-export default {"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ Light","arDark":"◐ Dark"};
+export default {"arDark":"◐ داكن","arLight":"☀ فاتح","enDark":"◐ Dark","enLight":"☀ Light"};
