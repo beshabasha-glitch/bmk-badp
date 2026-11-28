@@ -14,6 +14,15 @@ test('pinned actions and matching test names do not trigger these heuristics',()
  const r=discoverRepository({base,paths:['src/a.mjs','test/a.test.mjs','.github/workflows/ci.yml'],read:()=> '  - uses: actions/checkout@'+'b'.repeat(40)});
  assert.equal(r.findings.length,0);
 });
+test('does not report a missing direct test when another test imports the module',()=>{
+ const paths=['src/approvals.mjs','test/routing-approval.test.mjs'];
+ const r=discoverRepository({base,paths,read:p=>p==='test/routing-approval.test.mjs'?"import {approve} from '../src/approvals.mjs';":''});
+ assert.deepEqual(r.findings,[]);
+});
+test('still reports an unreferenced module without a conventional test',()=>{
+ const r=discoverRepository({base,paths:['src/uncovered.mjs','test/other.test.mjs'],read:()=>"import test from 'node:test';"});
+ assert.equal(r.findings.length,1);assert.equal(r.findings[0].path,'src/uncovered.mjs');
+});
 test('rejects invalid base and oversized inventory',()=>{
  assert.throws(()=>discoverRepository({base:'bad',paths:[],read:()=>''}));
  assert.throws(()=>discoverRepository({base,paths:Array(10001).fill('x'),read:()=>''}));

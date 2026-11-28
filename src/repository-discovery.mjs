@@ -5,12 +5,22 @@ export function discoverRepository({base,paths,read}){
  if(!/^[a-f0-9]{40}$/.test(base)||!Array.isArray(paths)||paths.length>10000||typeof read!=='function')throw Error('invalid_inventory');
  const inventory=[...new Set(paths)].sort();
  const known=new Set(inventory);
+ const testFiles=inventory.filter(path=>/^test\/.+\.test\.mjs$/.test(path));
+ const testReferences=new Map();
+ for(const testPath of testFiles){
+  const content=read(testPath);
+  if(typeof content!=='string'||Buffer.byteLength(content)>128000)throw Error('invalid_test_inventory');
+  testReferences.set(testPath,content);
+ }
  const findings=[];
  const add=(kind,path,priority,evidence)=>findings.push({id:hash(kind+'\0'+path),kind,path,priority,evidence,base,status:'review-required',executionAuthorized:false});
  for(const path of inventory){
   if(!/^(src|scripts)\/[a-z0-9-]+\.mjs$/.test(path))continue;
   const name=path.split('/').pop().replace(/\.mjs$/,'');
-  if(!known.has('test/'+name+'.test.mjs'))add('test-inventory',path,2,'No conventionally named dedicated test; inspect indirect coverage before proposing a change.');
+  if(known.has('test/'+name+'.test.mjs'))continue;
+  const importPath='../'+path;
+  const related=[...testReferences].filter(([,content])=>content.includes(importPath)).map(([testPath])=>testPath);
+  if(!related.length)add('test-inventory',path,2,'No dedicated test or direct test import found; inspect transitive coverage before proposing a change.');
  }
  for(const path of inventory.filter(p=>/^\.github\/workflows\/[a-z0-9-]+\.ya?ml$/.test(p))){
   const content=read(path);
