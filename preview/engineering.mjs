@@ -16,7 +16,7 @@ export async function engineeringRoute(request, env, headers) {
       const intake = await db.prepare('SELECT id,command,status,run_id,summary FROM engineering_intake WHERE owner=? ORDER BY requested_at DESC LIMIT 15').bind(owner).all();
       const control = await db.prepare('SELECT paused FROM engineering_control WHERE id=1').first();
       const inspection = await db.prepare('SELECT day,base_sha,observed_sha,source_status,run_id FROM engineering_inspections ORDER BY day DESC LIMIT 1').first();
-      const discoveryRow = await db.prepare('SELECT day,base_sha,run_id,report FROM engineering_discovery_reports ORDER BY day DESC LIMIT 1').first();
+      const discoveryRow = await db.prepare('SELECT day,base_sha,run_id,report FROM engineering_discovery_runs ORDER BY day DESC,created_at DESC LIMIT 1').first();
       let discovery = null;
       if (discoveryRow) {
         try { discovery = {...discoveryRow,report:JSON.parse(discoveryRow.report)}; }
