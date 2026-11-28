@@ -32,12 +32,14 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -eu
-          payload="$(jq -n --rawfile sql db/0015_engineering_discovery_reports.sql '{sql:$sql}')"
-          response="$(curl --fail --silent --show-error --max-time 30 -X POST \
-            -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
-            --data "$payload" \
-            'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
-          printf '%s' "$response" | jq -e '.success == true and .result[0].success == true' >/dev/null
+          for migration in db/0015_engineering_discovery_reports.sql db/0016_engineering_discovery_history.sql; do
+            payload="$(jq -n --rawfile sql "$migration" '{sql:$sql}')"
+            response="$(curl --fail --silent --show-error --max-time 30 -X POST \
+              -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
+              --data "$payload" \
+              'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
+            printf '%s' "$response" | jq -e '.success == true and .result[0].success == true' >/dev/null
+          done
       - name: Deploy authenticated preview
         id: upload
         env:

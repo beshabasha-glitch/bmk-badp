@@ -83,6 +83,10 @@ test('durable intake is idempotent, scoped, and supports pause/resume',async()=>
     for(const f of ['0010_engineering_queue','0011_engineering_controls','0012_engineering_recipes','0013_engineering_model_tasks','0014_engineering_usage','0015_engineering_discovery_reports']) {
       db.exec(readFileSync(new URL('../db/'+f+'.sql',import.meta.url),'utf8'));
     }
+    const legacy={base:'b'.repeat(40),findings:[],workOrders:[]};
+    db.prepare('INSERT INTO engineering_discovery_reports(day,base_sha,run_id,report) VALUES (?,?,?,?)').run(20699,legacy.base,'41',JSON.stringify(legacy));
+    db.exec(readFileSync(new URL('../db/0016_engineering_discovery_history.sql',import.meta.url),'utf8'));
+    assert.equal(db.prepare('SELECT run_id FROM engineering_discovery_runs WHERE day=20699 AND base_sha=?').get(legacy.base).run_id,'41');
     const adapter={prepare:sql=>({
       first:()=>db.prepare(sql).get(), all:()=>({results:db.prepare(sql).all()}),
       bind:(...p)=>({run:()=>({meta:db.prepare(sql).run(...p)}),first:()=>db.prepare(sql).get(...p),all:()=>({results:db.prepare(sql).all(...p)})})
@@ -98,7 +102,9 @@ test('durable intake is idempotent, scoped, and supports pause/resume',async()=>
     for(const action of ['pause','resume']) assert.equal((await post({action})).status,202);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM engineering_intake').get().n,1);
     const report={base:'a'.repeat(40),findings:[],workOrders:[{id:'w1',path:'src/a.mjs',kind:'test-inventory',risk:'unclassified',status:'research-required',executionAuthorized:false,research:'https://nodejs.org/api/test.html'}]};
-    db.prepare('INSERT INTO engineering_discovery_reports(day,base_sha,run_id,report) VALUES (?,?,?,?)').run(20700,report.base,'42',JSON.stringify(report));
+    db.prepare('INSERT INTO engineering_discovery_runs(day,base_sha,run_id,report) VALUES (?,?,?,?)').run(20700,report.base,'42',JSON.stringify(report));
+    db.prepare('INSERT INTO engineering_discovery_runs(day,base_sha,run_id,report) VALUES (?,?,?,?)').run(20700,'c'.repeat(40),'43',JSON.stringify({...report,base:'c'.repeat(40)}));
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM engineering_discovery_runs WHERE day=20700').get().n,2);
     const get=await engineeringRoute(new Request('https://badp.test/api/engineering'),{ENGINE_DB:adapter,GITHUB_ALLOWED_ID:'owner'},{});
     assert.equal(get.status,200);
     assert.deepEqual((await get.json()).discovery.report,report);

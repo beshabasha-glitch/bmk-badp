@@ -62,7 +62,7 @@ function verify(task) {
 }
 async function inspectIdleRepository() {
   const day=Math.floor(Date.now()/86400000);
-  if (!(await query('SELECT day FROM engineering_discovery_reports WHERE day=?',day)).length) {
+  if (!(await query('SELECT day FROM engineering_discovery_runs WHERE day=? AND base_sha=?',day,base)).length) {
     const reportPath=process.env.RUNNER_TEMP+'/repository-discovery.json';
     execFileSync(process.execPath,['scripts/repository-discovery.mjs',reportPath],{timeout:30000,stdio:'inherit'});
     const report=JSON.parse(readFileSync(reportPath,'utf8'));
@@ -70,7 +70,7 @@ async function inspectIdleRepository() {
     assert.ok(report.findings.length<=100 && report.findings.every(f=>f.executionAuthorized===false && f.status==='review-required'));
     const serialized=JSON.stringify(report);
     assert.ok(Buffer.byteLength(serialized)<=100000);
-    await statement('INSERT OR IGNORE INTO engineering_discovery_reports(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',day,base,run,serialized);
+    await statement('INSERT OR IGNORE INTO engineering_discovery_runs(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',day,base,run,serialized);
   }
   if ((await query('SELECT day FROM engineering_inspections WHERE day=?',day)).length) return;
   const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
