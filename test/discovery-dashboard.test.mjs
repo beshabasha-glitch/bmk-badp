@@ -9,4 +9,8 @@ test('discovery UI reports whether official evidence was actually retrieved',()=
  assert.match(chatScript,/Findings are review-only and cannot authorize execution/);
  assert.match(chatScript,/تم جلب المصدر الرسمي/);
  assert.match(chatScript,/المصدر الرسمي غير متاح/);
+ assert.match(chatScript,/Evidence excerpt/);
+ assert.match(chatScript,/مقتطف الدليل/);
+ assert.match(chatScript,/entry\.url===item\.research/);
+ assert.match(chatScript,/node\('p',source\.excerpt\.slice\(0,4000\)\)/);
 });
