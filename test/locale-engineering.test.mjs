@@ -54,6 +54,29 @@ test('model prompt specifies exact safe locale values and accepts only validated
   assert.equal(events[0][1],'accepted');
 });
 
+test('one model validation repair is bounded and never exposes rejected output in its prompt',async()=>{
+  const db={prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})};
+  const events=[],sent=[];
+  const outputs=[
+    '{"enLight":"☀ Light","enDark":"◐ Dark","arLight":"wrong","arDark":"◐ داكن"}',
+    '{"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ فاتح","arDark":"◐ داكن"}'
+  ];
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async(_url,init)=>{
+    sent.push(JSON.parse(init.body));
+    return Response.json({usage:{cost:0,prompt_tokens:10,completion_tokens:20},choices:[{finish_reason:'stop',message:{content:outputs.shift()}}]});
+  };
+  try {
+    const result=await generate('theme-actions','export default {"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ Light","arDark":"◐ Dark"};',db,
+      {OPENROUTER_API_KEY:'fixture'},(...args)=>events.push(args));
+    assert.equal(result.provider,'openrouter-free');
+  } finally { globalThis.fetch=originalFetch; }
+  assert.equal(sent.length,2);
+  assert.match(JSON.parse(sent[1].messages[1].content).retry,/failed local validation/);
+  assert.doesNotMatch(sent[1].messages[1].content,/wrong/);
+  assert.deepEqual(events.map(x=>x[1]),['invalid_proposal','accepted']);
+});
+
 test('durable intake is idempotent, scoped, and supports pause/resume',async()=>{
   const db=new DatabaseSync(':memory:');
   try {

@@ -94,20 +94,36 @@ export async function generate(kind, source, db, env, record, previousReason) {
   }
   let reason = 'provider_unconfigured';
   for (const [provider,send] of providers) {
-    usage=undefined;
-    let proposal;
-    try {
-      proposal = await send({messages,jsonOutput:true,phase:kind==='theme-actions'?'locale_theme':'locale_language'});
-      candidate(kind,source,proposal);
-    } catch (error) {
-      // Keep a reason code only. Model output, prompts and credentials stay out of logs.
-      const outcome = /quota_denied/.test(error.message) ? 'daily_quota' : 'provider_or_validation_failure';
-      if (reason!=='provider_or_validation_failure') reason=outcome;
-      await record(provider,outcome,usage);
-      continue;
+    let acceptedProposal;
+    for (let attempt=0;attempt<2;attempt++) {
+      usage=undefined;
+      const attemptMessages=attempt===0?messages:[messages[0],{
+        role:'user',content:JSON.stringify({goal:targets[kind].goal,values:decodeModule(source),acceptedValues,
+          retry:'The prior response failed local validation. Return a fresh JSON object with exactly the original keys and exact accepted values. Do not include explanation text.'})
+      }];
+      let proposal;
+      try {
+        proposal=await send({messages:attemptMessages,jsonOutput:true,phase:kind==='theme-actions'?'locale_theme':'locale_language'});
+      } catch (error) {
+        // Keep a reason code only. Model output, prompts and credentials stay out of logs.
+        const outcome=/quota_denied/.test(error.message)?'daily_quota':'provider_or_validation_failure';
+        if (reason==='provider_unconfigured') reason=outcome;
+        await record(provider,outcome,usage);
+        break;
+      }
+      try {
+        candidate(kind,source,proposal);
+        acceptedProposal=proposal;
+        break;
+      } catch {
+        await record(provider,'invalid_proposal',usage);
+        if (attempt===1 && reason==='provider_unconfigured') reason='provider_or_validation_failure';
+      }
     }
-    await record(provider,'accepted',usage);
-    return {provider,proposal,beforeDigest:hash(source)};
+    if (acceptedProposal) {
+      await record(provider,'accepted',usage);
+      return {provider,proposal:acceptedProposal,beforeDigest:hash(source)};
+    }
   }
   return {reason};
 }
