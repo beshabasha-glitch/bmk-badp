@@ -74,9 +74,13 @@ export function candidate(kind, source, proposal) {
 
 export async function generate(kind, source, db, env, record, previousReason) {
   const admission = d1AiBudget(db);
+  const acceptedValues = kind === 'theme-actions'
+    ? {enLight:'☀ Light',enDark:'◐ Dark',arLight:'☀ فاتح',arDark:'◐ داكن'}
+    : {en:'English',ar:decodeModule(source).ar};
   const messages = [
-    {role:'system',content:'Return just the complete JSON object for the locale file. Keep its keys and make only the requested changes.'},
+    {role:'system',content:'Return only one complete JSON object with exactly the original keys. Match the accepted values exactly; do not add explanations or change any other value.'},
     {role:'user',content:JSON.stringify({goal:targets[kind].goal,values:decodeModule(source),
+      acceptedValues,
       ...(previousReason==='provider_or_validation_failure'?{retry:'Check each original key, unchanged values, requested translations and JSON syntax.'}:{})})},
   ];
   const providers = [];

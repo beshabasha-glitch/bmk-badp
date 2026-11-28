@@ -32,6 +32,27 @@ test('record quota denial without making an inference or inventing token use',as
   assert.deepEqual(events,[['openrouter-free','daily_quota',undefined]]);
 });
 
+test('model prompt specifies exact safe locale values and accepts only validated output',async()=>{
+  const db={prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})};
+  const events=[];
+  const output='{"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ فاتح","arDark":"◐ داكن"}';
+  let sent;
+  const originalFetch=globalThis.fetch;
+  let result;
+  globalThis.fetch=async(_url,init)=>{
+    sent=JSON.parse(init.body);
+    return Response.json({usage:{cost:0,prompt_tokens:10,completion_tokens:20},choices:[{finish_reason:'stop',message:{content:output}}]});
+  };
+  try {
+    result=await generate('theme-actions','export default {"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ Light","arDark":"◐ Dark"};',db,
+      {OPENROUTER_API_KEY:'fixture'},(...args)=>events.push(args));
+  } finally { globalThis.fetch=originalFetch; }
+  assert.deepEqual(JSON.parse(sent.messages[1].content).acceptedValues,{enLight:'☀ Light',enDark:'◐ Dark',arLight:'☀ فاتح',arDark:'◐ داكن'});
+  assert.equal(result.provider,'openrouter-free');
+  assert.equal(candidate('theme-actions','export default {"enLight":"☀ Light","enDark":"◐ Dark","arLight":"☀ Light","arDark":"◐ Dark"};',result.proposal).includes('فاتح'),true);
+  assert.equal(events[0][1],'accepted');
+});
+
 test('durable intake is idempotent, scoped, and supports pause/resume',async()=>{
   const db=new DatabaseSync(':memory:');
   try {
