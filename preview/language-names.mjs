@@ -1,1 +1,1 @@
-export default {"en":"EN","ar":"العربية"};
+export default {"ar":"العربية","en":"English"};
