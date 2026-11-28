@@ -6,3 +6,5 @@ export const developmentSchemas={
  patch:obj({patches:{type:'array',items:obj({path:str,content:str})}})
 };
 developmentSchemas.repair=developmentSchemas.patch;
+developmentSchemas.locale_theme=obj({enLight:str,enDark:str,arLight:str,arDark:str});
+developmentSchemas.locale_language=obj({en:str,ar:str});
