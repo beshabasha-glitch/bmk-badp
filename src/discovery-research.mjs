@@ -19,6 +19,8 @@ export async function researchDiscovery(report,{fetcher=fetch,now=()=>new Date()
   try{
    const response=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:'text/html'}});
    if(!response.ok||!response.body)throw Error('unavailable');
+   const mediaType=(response.headers.get('content-type')??'').split(';')[0].trim().toLowerCase();
+   if(mediaType!=='text/html'&&mediaType!=='application/xhtml+xml')throw Error('unsupported_media_type');
    const reader=response.body.getReader();let bytes=0;const hash=createHash('sha256');const chunks=[];
    try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>2000000)throw Error('size_limit');hash.update(value);chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
    const excerpt=textExcerpt(new TextDecoder('utf-8',{fatal:false}).decode(Buffer.concat(chunks)));
