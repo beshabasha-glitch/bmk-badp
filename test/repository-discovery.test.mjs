@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {discoverRepository} from '../src/repository-discovery.mjs';
+const base='a'.repeat(40);
+test('inventory ranks actionable hypotheses without granting authority',()=>{
+ const paths=['src/alpha.mjs','src/beta.mjs','test/beta.test.mjs','.github/workflows/ci.yml'];
+ const read=()=> 'steps:\n  - uses: actions/setup-node@v4\n';
+ const r=discoverRepository({base,paths,read});
+ assert.deepEqual(r.findings.map(x=>x.kind),['mutable-action-reference','test-inventory']);
+ assert.ok(r.findings.every(x=>!x.executionAuthorized&&x.status==='review-required'));
+ assert.deepEqual(r,discoverRepository({base,paths:[...paths].reverse(),read}));
+});
+test('pinned actions and matching test names do not trigger these heuristics',()=>{
+ const r=discoverRepository({base,paths:['src/a.mjs','test/a.test.mjs','.github/workflows/ci.yml'],read:()=> '  - uses: actions/checkout@'+'b'.repeat(40)});
+ assert.equal(r.findings.length,0);
+});
+test('rejects invalid base and oversized inventory',()=>{
+ assert.throws(()=>discoverRepository({base:'bad',paths:[],read:()=>''}));
+ assert.throws(()=>discoverRepository({base,paths:Array(10001).fill('x'),read:()=>''}));
+});
