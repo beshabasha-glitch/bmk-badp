@@ -141,6 +141,10 @@ function client() {
         for(const item of orders){
           const line=node('li');
           line.append(node('span',(item.path||'')+' · '+(item.kind||'')+' · '+(item.risk||'unclassified')+' · '+(item.status||'review-required')));
+          const evidence=item.sourceStatus==='retrieved'?t('Official source retrieved','تم جلب المصدر الرسمي')
+            :item.sourceStatus==='unavailable'?t('Official source unavailable','المصدر الرسمي غير متاح')
+            :t('Source not verified','لم يتم التحقق من المصدر');
+          line.append(' ',node('small',evidence));
           if(item.research){
             try{const url=new URL(item.research);if(url.protocol==='https:'){const link=node('a',t('Research','المصدر'));link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';line.append(' ',link);}}catch{}
           }
