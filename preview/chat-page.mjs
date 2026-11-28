@@ -161,10 +161,19 @@ function client() {
       }else discoveryPanel.append(node('p',t('No research work orders were identified.','لم تُكتشف مهام بحث هندسي.')));
       discoveryPanel.append(node('small',t('Findings are review-only and cannot authorize execution.','النتائج للمراجعة فقط ولا تمنح صلاحية التنفيذ.')));
     }
-    const fingerprint=JSON.stringify([intake,tasks,usage]);
+    const filter=$('engineering-filter').value;
+    const records=[...intake,...tasks];
+    const fingerprint=JSON.stringify([records,usage,filter]);
     if (fingerprint===refreshEngineering.last) return;
     refreshEngineering.last=fingerprint;
-    $('engineering-history').replaceChildren(...[...intake,...tasks].map(task=>{
+    const visible=filter==='all'?records:records.filter(task=>task.status===filter);
+    const summary=$('engineering-summary');
+    summary.textContent=t('Recent records','السجلات الأخيرة')+': '+records.length+' · '+
+      t('Queued','في الانتظار')+': '+records.filter(task=>task.status==='queued').length+' · '+
+      t('Running','قيد التنفيذ')+': '+records.filter(task=>task.status==='running').length+' · '+
+      t('Deployment verified','تم التحقق من النشر')+': '+records.filter(task=>task.status==='verified').length;
+    $('engineering-empty').hidden=visible.length!==0;
+    $('engineering-history').replaceChildren(...visible.map(task=>{
       const line=node('li');
       const status={queued:t('Queued','في الانتظار'),running:t('Running','قيد التنفيذ'),
         paused:t('Paused','متوقفة'),blocked:t('Blocked','متعذرة'),verified:t('Deployment verified','تم التحقق من النشر')};
@@ -248,8 +257,16 @@ function client() {
     finally { $('send').disabled = false; }
   };
   refresh().catch(show);
-  refreshEngineering().catch(()=>{});
-  setInterval(() => { if (!document.hidden) { refresh().catch(() => {}); refreshEngineering().catch(()=>{}); } }, 3000);
+  const loadEngineering=()=>{
+    refreshEngineering().then(()=>{
+      $('engineering-error').hidden=true;
+    }).catch(()=>{
+      $('engineering-error').hidden=false;
+    });
+  };
+  $('engineering-filter').addEventListener('change',loadEngineering);
+  loadEngineering();
+  setInterval(() => { if (!document.hidden) { refresh().catch(() => {}); loadEngineering(); } }, 3000);
 }
 
 export function chatPage(lang, theme) {
@@ -274,7 +291,19 @@ button:disabled{opacity:.6}article{padding:12px 16px;border:1px solid var(--line
 <form method="post" action="/auth/logout"><button>${t('Sign out','تسجيل الخروج')}</button></form><label for="dashboard-theme">${t('Theme','المظهر')}</label><select id="dashboard-theme"><option value="system">${t('System','النظام')}</option><option value="light">${t('Light','فاتح')}</option><option value="dark">${t('Dark','داكن')}</option></select></nav></header>
 <main><h1>${t('Development chat','محادثة التطوير')}</h1>
 <p>${t('Send a design, report, programming or general request in Arabic or English.','أرسل طلب تصميم أو تقرير أو برمجة أو أي طلب عام بالعربية أو الإنجليزية.')}</p>
-<section><h2>${t('Engineering tasks','المهام الهندسية')}</h2><p>${t('Use “Improve BADP dashboard” to queue the next approved interface change.','أرسل «طور واجهة BADP» لإدراج تحسين الواجهة المعتمد في قائمة التنفيذ.')}</p><button id="engineering-switch" hidden></button><p id="engineering-inspection"></p><div id="engineering-discovery"></div><ul id="engineering-history"></ul></section>
+<section aria-labelledby="engineering-heading"><h2 id="engineering-heading">${t('Project dashboard','لوحة متابعة المشروع')}</h2>
+<p id="engineering-summary"></p>
+<label for="engineering-filter">${t('Task status','حالة المهمة')}</label>
+<select id="engineering-filter">
+<option value="all">${t('All statuses','كل الحالات')}</option>
+<option value="queued">${t('Queued','في الانتظار')}</option>
+<option value="running">${t('Running','قيد التنفيذ')}</option>
+<option value="paused">${t('Paused','متوقفة')}</option>
+<option value="blocked">${t('Blocked','متعذرة')}</option>
+<option value="verified">${t('Deployment verified','تم التحقق من النشر')}</option>
+</select>
+<p id="engineering-error" role="status" hidden>${t('Could not refresh project data. Any displayed records are from the last successful refresh.','تعذّر تحديث بيانات المشروع. السجلات الظاهرة، إن وجدت، من آخر تحديث ناجح.')}</p>
+<p id="engineering-empty" hidden>${t('No recent records match this view.','لا توجد سجلات حديثة مطابقة لهذا العرض.')}</p><p>${t('Use “Improve BADP dashboard” to queue the next approved interface change.','أرسل «طور واجهة BADP» لإدراج تحسين الواجهة المعتمد في قائمة التنفيذ.')}</p><button id="engineering-switch" hidden></button><p id="engineering-inspection"></p><div id="engineering-discovery"></div><ul id="engineering-history"></ul></section>
 <section id="history" aria-label="${t('Conversation history','سجل المحادثة')}"></section>
 <p id="empty">${t('No development tasks yet.','لم تُرسل مهام تطوير بعد.')}</p>
 <form id="composer"><label for="prompt">${t('Development command','أمر التطوير')}</label>
