@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const rules=Object.freeze({
  'test-inventory':{requirement:'Blueprint 11,14',risk:'unclassified',research:'https://nodejs.org/api/test.html',steps:['Inspect direct and indirect tests','Identify a reproducible uncovered behavior','Specify a trusted acceptance test'],acceptance:['Document existing coverage','Demonstrate the gap with a reproducible test']},
- 'mutable-action-reference':{requirement:'Blueprint 11,14',risk:'high',research:'https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions',steps:['Identify the action and current reference','Verify upstream release and immutable commit','Request explicit workflow change approval'],acceptance:['Record upstream provenance','Verify exact action commit','Obtain owner approval']}
+ 'mutable-action-reference':{requirement:'Blueprint 11,14',risk:'high',research:'https://docs.github.com/en/actions/reference/security/secure-use',steps:['Identify the action and current reference','Verify upstream release and immutable commit','Request explicit workflow change approval'],acceptance:['Record upstream provenance','Verify exact action commit','Obtain owner approval']}
 });
 export function planDiscovery(report){
  if(!report||!/^[a-f0-9]{40}$/.test(report.base)||!Array.isArray(report.findings)||report.findings.length>100)throw Error('invalid_report');

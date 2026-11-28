@@ -3,7 +3,7 @@ The authenticated dashboard submits a typed owner request to D1. The scheduled G
 
 ## Research and decision record
 - MDN, color-scheme property, consulted 2026-11-28. It documents how operating-system theme preference and native control rendering interact. BADP uses that preference and preserves RTL. The executor checks the source marker before generating the patch. https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme
-- GitHub, GITHUB_TOKEN and event rules, consulted 2026-11-28. GitHub suppresses a normal push trigger for automation-token commits. Dispatch the existing deployment workflow explicitly and check the resulting Worker revision. https://docs.github.com/en/actions/concepts/security/github_token
+- GitHub, secure use reference, consulted 2026-11-28. The current canonical security guidance covers least-privilege workflow tokens and safe use of Actions. https://docs.github.com/en/actions/reference/security/secure-use
 - Cloudflare, coding agents in sandboxes, consulted 2026-11-28. Its proxy design keeps secrets outside agent workspaces. Reuse that boundary rather than adopting a new hosted agent runtime for this typed lane. https://developers.cloudflare.com/sandbox/coding-agents/
 
 ## Operating boundaries
