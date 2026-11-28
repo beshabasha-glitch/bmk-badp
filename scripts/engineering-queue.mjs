@@ -209,6 +209,11 @@ if (mode === 'prepare') {
         checkRunsForCommit:sha=>github('/commits/'+sha+'/check-runs?filter=latest&per_page=100'),
         pause:delay,
       });
+      // CI may take time: recheck authority immediately before merging.
+      assert.equal(await isPaused(),false,'engineering merges paused during CI');
+      assert.equal((await github('/git/ref/heads/main')).object.sha,base,'base changed during CI');
+      const stillOwned=await query("SELECT id FROM "+table+" WHERE id=? AND run_id=? AND status='running' AND lease_until>unixepoch()",task.id,run);
+      assert.equal(stillOwned.length,1,'task lease expired during CI');
       const result=await github('/pulls/'+pr+'/merge','PUT',{sha:record.head.sha,merge_method:'squash'});
       assert.equal(result.merged,true);
       merged=result.sha;
