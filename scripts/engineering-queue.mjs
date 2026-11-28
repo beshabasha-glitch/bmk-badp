@@ -4,6 +4,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {randomUUID,createHash} from 'node:crypto';
 import {discoverDashboardRecipe, path as dashboardPath, source, transform} from './engineering-transform.mjs';
 import {candidate, generate, hasGap, research, targets} from './locale-engineering.mjs';
+import {waitForPullRequestCheck} from '../src/pull-request-gate.mjs';
 let path = dashboardPath;
 let table = 'engineering_queue';
 
@@ -203,6 +204,11 @@ if (mode === 'prepare') {
       const blob=await github('/contents/'+path+'?ref='+record.head.sha);
       assert.equal(Buffer.from(blob.content,'base64').toString('utf8'),expected(task));
       assert.equal(await isPaused(),false,'engineering merges paused');
+      await waitForPullRequestCheck({
+        commitSha:record.head.sha,
+        checkRunsForCommit:sha=>github('/commits/'+sha+'/check-runs?filter=latest&per_page=100'),
+        pause:delay,
+      });
       const result=await github('/pulls/'+pr+'/merge','PUT',{sha:record.head.sha,merge_method:'squash'});
       assert.equal(result.merged,true);
       merged=result.sha;

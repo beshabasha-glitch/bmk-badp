@@ -2,7 +2,7 @@ name: BADP Engineering Queue
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/engineering-queue.yml', 'scripts/engineering-queue.mjs', 'src/d1-ai-budget.mjs', 'scripts/locale-engineering.mjs']
+    paths: ['.github/workflows/engineering-queue.yml', 'scripts/engineering-queue.mjs']
   workflow_dispatch:
   schedule:
     - cron: '3,13,23,33,43,53 * * * *'
@@ -79,6 +79,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      checks: read
       pull-requests: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
