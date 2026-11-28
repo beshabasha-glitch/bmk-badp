@@ -62,8 +62,6 @@ function verify(task) {
 }
 async function inspectIdleRepository() {
   const day=Math.floor(Date.now()/86400000);
-  // Additive, isolated evidence table; no execution or approval state is granted.
-  await statement('CREATE TABLE IF NOT EXISTS engineering_discovery_reports (day INTEGER PRIMARY KEY, base_sha TEXT NOT NULL, run_id TEXT NOT NULL, report TEXT NOT NULL)');
   if (!(await query('SELECT day FROM engineering_discovery_reports WHERE day=?',day)).length) {
     const reportPath=process.env.RUNNER_TEMP+'/repository-discovery.json';
     execFileSync(process.execPath,['scripts/repository-discovery.mjs',reportPath],{timeout:30000,stdio:'inherit'});

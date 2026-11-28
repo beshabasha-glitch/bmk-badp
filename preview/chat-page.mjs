@@ -114,7 +114,7 @@ function client() {
     return response.json();
   }
   async function refreshEngineering() {
-    const {tasks,intake=[],usage=[],paused,inspection}=await engineering();
+    const {tasks,intake=[],usage=[],paused,inspection,discovery}=await engineering();
     $('engineering-switch').textContent=paused?t('Resume engineering','استئناف التشغيل الهندسي'):t('Pause engineering','إيقاف التشغيل الهندسي');
     $('engineering-switch').onclick=async()=>{try{
       await engineering({action:paused?'resume-system':'pause-system'});await refreshEngineering();
@@ -126,6 +126,29 @@ function client() {
       const link=node('a',t('View logs','عرض السجل'));
       link.href='https://github.com/bmkamel/bmk-badp/actions/runs/'+inspection.run_id;
       status.append(' ',link);
+    }
+    const discoveryPanel=$('engineering-discovery');
+    discoveryPanel.replaceChildren();
+    if(discovery?.report){
+      discoveryPanel.append(node('h3',t('Latest repository findings','أحدث نتائج فحص المستودع')));
+      const runLink=node('a',t('Open discovery run','فتح تشغيل الاكتشاف'));
+      runLink.href='https://github.com/bmkamel/bmk-badp/actions/runs/'+encodeURIComponent(discovery.run_id);
+      runLink.target='_blank';runLink.rel='noopener noreferrer';
+      discoveryPanel.append(node('p',new Date(discovery.day*86400000).toISOString().slice(0,10)+' · '+discovery.report.findings.length+' '+t('findings','نتائج')),runLink);
+      const orders=Array.isArray(discovery.report.workOrders)?discovery.report.workOrders:[];
+      if(orders.length){
+        const list=node('ul');
+        for(const item of orders){
+          const line=node('li');
+          line.append(node('span',(item.path||'')+' · '+(item.kind||'')+' · '+(item.risk||'unclassified')+' · '+(item.status||'review-required')));
+          if(item.research){
+            try{const url=new URL(item.research);if(url.protocol==='https:'){const link=node('a',t('Research','المصدر'));link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';line.append(' ',link);}}catch{}
+          }
+          list.append(line);
+        }
+        discoveryPanel.append(list);
+      }else discoveryPanel.append(node('p',t('No research work orders were identified.','لم تُكتشف مهام بحث هندسي.')));
+      discoveryPanel.append(node('small',t('Findings are review-only and cannot authorize execution.','النتائج للمراجعة فقط ولا تمنح صلاحية التنفيذ.')));
     }
     const fingerprint=JSON.stringify([intake,tasks,usage]);
     if (fingerprint===refreshEngineering.last) return;
@@ -232,7 +255,7 @@ button:disabled{opacity:.6}article{padding:12px 16px;border:1px solid var(--line
 <form method="post" action="/auth/logout"><button>${t('Sign out','تسجيل الخروج')}</button></form><label for="dashboard-theme">${t('Theme','المظهر')}</label><select id="dashboard-theme"><option value="system">${t('System','النظام')}</option><option value="light">${t('Light','فاتح')}</option><option value="dark">${t('Dark','داكن')}</option></select></nav></header>
 <main><h1>${t('Development chat','محادثة التطوير')}</h1>
 <p>${t('Send a design, report, programming or general request in Arabic or English.','أرسل طلب تصميم أو تقرير أو برمجة أو أي طلب عام بالعربية أو الإنجليزية.')}</p>
-<section><h2>${t('Engineering tasks','المهام الهندسية')}</h2><p>${t('Use “Improve BADP dashboard” to queue the next approved interface change.','أرسل «طور واجهة BADP» لإدراج تحسين الواجهة المعتمد في قائمة التنفيذ.')}</p><button id="engineering-switch" hidden></button><p id="engineering-inspection"></p><ul id="engineering-history"></ul></section>
+<section><h2>${t('Engineering tasks','المهام الهندسية')}</h2><p>${t('Use “Improve BADP dashboard” to queue the next approved interface change.','أرسل «طور واجهة BADP» لإدراج تحسين الواجهة المعتمد في قائمة التنفيذ.')}</p><button id="engineering-switch" hidden></button><p id="engineering-inspection"></p><div id="engineering-discovery"></div><ul id="engineering-history"></ul></section>
 <section id="history" aria-label="${t('Conversation history','سجل المحادثة')}"></section>
 <p id="empty">${t('No development tasks yet.','لم تُرسل مهام تطوير بعد.')}</p>
 <form id="composer"><label for="prompt">${t('Development command','أمر التطوير')}</label>

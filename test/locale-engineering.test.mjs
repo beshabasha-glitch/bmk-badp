@@ -80,12 +80,13 @@ test('one model validation repair is bounded and never exposes rejected output i
 test('durable intake is idempotent, scoped, and supports pause/resume',async()=>{
   const db=new DatabaseSync(':memory:');
   try {
-    for(const f of ['0010_engineering_queue','0011_engineering_controls','0012_engineering_recipes','0013_engineering_model_tasks']) {
+    for(const f of ['0010_engineering_queue','0011_engineering_controls','0012_engineering_recipes','0013_engineering_model_tasks','0014_engineering_usage','0015_engineering_discovery_reports']) {
       db.exec(readFileSync(new URL('../db/'+f+'.sql',import.meta.url),'utf8'));
     }
-    const adapter={prepare:sql=>({bind:(...p)=>({
-      run:()=>({meta:db.prepare(sql).run(...p)}),first:()=>db.prepare(sql).get(...p)
-    })})};
+    const adapter={prepare:sql=>({
+      first:()=>db.prepare(sql).get(), all:()=>({results:db.prepare(sql).all()}),
+      bind:(...p)=>({run:()=>({meta:db.prepare(sql).run(...p)}),first:()=>db.prepare(sql).get(...p),all:()=>({results:db.prepare(sql).all(...p)})})
+    })};
     const id=crypto.randomUUID();
     const post=payload=>engineeringRoute(new Request('https://badp.test/api/engineering',{
       method:'POST',headers:{Origin:'https://badp.test','Content-Type':'application/json'},body:JSON.stringify({id,...payload})
@@ -96,5 +97,10 @@ test('durable intake is idempotent, scoped, and supports pause/resume',async()=>
     assert.equal((await post({...command,command:'different'})).status,409);
     for(const action of ['pause','resume']) assert.equal((await post({action})).status,202);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM engineering_intake').get().n,1);
+    const report={base:'a'.repeat(40),findings:[],workOrders:[{id:'w1',path:'src/a.mjs',kind:'test-inventory',risk:'unclassified',status:'research-required',executionAuthorized:false,research:'https://nodejs.org/api/test.html'}]};
+    db.prepare('INSERT INTO engineering_discovery_reports(day,base_sha,run_id,report) VALUES (?,?,?,?)').run(20700,report.base,'42',JSON.stringify(report));
+    const get=await engineeringRoute(new Request('https://badp.test/api/engineering'),{ENGINE_DB:adapter,GITHUB_ALLOWED_ID:'owner'},{});
+    assert.equal(get.status,200);
+    assert.deepEqual((await get.json()).discovery.report,report);
   } finally {db.close();}
 });
