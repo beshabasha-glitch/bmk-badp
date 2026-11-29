@@ -34,18 +34,27 @@ jobs:
           set -eu
           for migration in db/0015_engineering_discovery_reports.sql db/0016_engineering_discovery_history.sql db/0017_reusable_model_task_kinds.sql db/0018_dynamic_model_task_kinds.sql db/0019_engineering_usage_attempts.sql; do
             if test "$migration" = db/0017_reusable_model_task_kinds.sql; then
-              marker=engineering_model_tasks_one_active_kind
-            elif test "$migration" = db/0018_dynamic_model_task_kinds.sql; then
-              marker=engineering_model_tasks_dynamic_kind
-            elif test "$migration" = db/0019_engineering_usage_attempts.sql; then
-              marker=engineering_usage_attempts_recorded
-            else
-              marker=
-            fi
-            if test -n "$marker"; then
               applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
                 -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
-                --data "{\"sql\":\"SELECT name FROM sqlite_master WHERE type=\\u0027index\\u0027 AND name=\\u0027$marker\\u0027\"}" \
+                --data '{"sql":"SELECT name FROM sqlite_master WHERE type=\u0027index\u0027 AND name=\u0027engineering_model_tasks_one_active_kind\u0027"}' \
+                'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
+              if printf '%s' "$applied" | jq -e '.success == true and (.result[0].results | length > 0)' >/dev/null; then
+                continue
+              fi
+            fi
+            if test "$migration" = db/0018_dynamic_model_task_kinds.sql; then
+              applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
+                -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
+                --data '{"sql":"SELECT name FROM sqlite_master WHERE type=\u0027index\u0027 AND name=\u0027engineering_model_tasks_dynamic_kind\u0027"}' \
+                'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
+              if printf '%s' "$applied" | jq -e '.success == true and (.result[0].results | length > 0)' >/dev/null; then
+                continue
+              fi
+            fi
+            if test "$migration" = db/0019_engineering_usage_attempts.sql; then
+              applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
+                -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
+                --data '{"sql":"SELECT name FROM sqlite_master WHERE type=\u0027index\u0027 AND name=\u0027engineering_usage_attempts_recorded\u0027"}' \
                 'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
               if printf '%s' "$applied" | jq -e '.success == true and (.result[0].results | length > 0)' >/dev/null; then
                 continue
@@ -55,7 +64,7 @@ jobs:
             response="$(curl --fail --silent --show-error --max-time 30 -X POST \
               -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
               --data "$payload" \
-              'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/query')"
+              'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
             printf '%s' "$response" | jq -e '.success == true and .result[0].success == true' >/dev/null
           done
       - name: Deploy authenticated preview
@@ -103,7 +112,7 @@ jobs:
           base=https://badp-r1-preview.bmkamel.workers.dev
           ready=false
           for attempt in {1..8}; do
-            if curl -fsS --max-time 10 "$base/api/health" | jq -e --arg sha "$GITHUB_SHA" '.version == "r1-engineering-queue-1" and .sourceSha == $sha' >/dev/null && \
+            if curl -fsS --max-time 10 "$base/api/health" | jq -e --arg sha "$GITHUB_SHA" '.version == "r1-engineering-queue-1" and .sourceSha == $sha' >/dev/null &&
                curl -fsS --max-time 10 "$base/" | grep -q 'href="/auth/github"'; then
               ready=true
               break
