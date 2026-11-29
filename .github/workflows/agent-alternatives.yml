@@ -1,0 +1,69 @@
+name: BADP Alternative Agent Qualification
+on:
+  push:
+    branches: [engineering/agent-alternatives]
+    paths: ['.github/workflows/agent-alternatives.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: badp-alternative-agent-qualification
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.actor == 'bmkamel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        agent: [aider, openhands, goose, cline, sweagent]
+    env:
+      CI: "true"
+      DO_NOT_TRACK: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Aider
+        if: matrix.agent == 'aider'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aider"
+          "$RUNNER_TEMP/aider/bin/pip" install 'aider-chat==0.86.2'
+          "$RUNNER_TEMP/aider/bin/aider" --version
+          "$RUNNER_TEMP/aider/bin/aider" --help >/dev/null
+      - name: OpenHands CLI
+        if: matrix.agent == 'openhands'
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/OpenHands/OpenHands-CLI/releases/download/1.16.0/openhands-linux-x86_64 -o "$RUNNER_TEMP/openhands"
+          chmod 755 "$RUNNER_TEMP/openhands"
+          "$RUNNER_TEMP/openhands" --help
+      - name: Goose
+        if: matrix.agent == 'goose'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/goose"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/aaif-goose/goose/releases/download/v1.61.1/goose-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/goose.tar.gz"
+          tar -xzf "$RUNNER_TEMP/goose.tar.gz" -C "$RUNNER_TEMP/goose"
+          binary="$(find "$RUNNER_TEMP/goose" -type f -name goose -print -quit)"
+          test -n "$binary"
+          "$binary" --version
+          "$binary" run --help
+      - name: Cline
+        if: matrix.agent == 'cline'
+        shell: bash
+        run: |
+          npm install --global cline@4.1.28
+          cline version
+          cline --help
+      - name: SWE-agent
+        if: matrix.agent == 'sweagent'
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sweagent"
+          "$RUNNER_TEMP/sweagent/bin/pip" install 'git+https://github.com/SWE-agent/SWE-agent.git@v1.1.0'
+          "$RUNNER_TEMP/sweagent/bin/sweagent" --help
+          docker --version
+      - name: Record qualification boundary
+        run: |
+          echo "Installation and CLI startup passed. No repository checkout, credentials, model calls, code changes, or deployment." >> "$GITHUB_STEP_SUMMARY"
