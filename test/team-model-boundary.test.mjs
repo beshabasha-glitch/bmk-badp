@@ -27,3 +27,12 @@ test('unknown engine and possible secret are rejected',async()=>{
  const f=fixture();await assert.rejects(f.gateway.generate({...request,engine:'shell'}),/invalid_team_gateway_request/);
  await assert.rejects(f.gateway.generate({...request,messages:[request.messages[0],{role:'user',content:'ghp_12345678901234567890'}]}),/possible_secret/);assert.equal(f.calls.length,0);
 });
+
+test('shared team gateway falls back to verified Groq after OpenRouter quota denial',async()=>{
+ const calls=[],records=[],reservations=[];
+ const db={prepare:()=>({bind:(...args)=>({run:async()=>{reservations.push(args[0]);return {meta:{changes:args[0]==='groq'?1:0}};}})})};
+ const gateway=createTeamModelBoundary({db,apiKey:'fixture-openrouter',groqApiKey:'fixture-groq',groqFreeVerified:true,authorize:async()=>true,record:async e=>records.push(e),fetcher:async(url,opts)=>{calls.push({url,key:opts.headers.authorization});return Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}],usage:{}});}});
+ assert.equal(await gateway.generate(request),'{}');
+ assert.deepEqual(reservations,['openrouter-free','groq']);assert.equal(calls.length,1);assert.match(calls[0].url,/api.groq.com/);assert.equal(calls[0].key,'Bearer fixture-groq');
+ assert.equal(records[1].provider,'groq');assert.equal(records[1].reportedCost,null);
+});

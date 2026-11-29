@@ -7,7 +7,7 @@ const hash=s=>createHash('sha256').update(s,'utf8').digest('hex');
 
 // Host-side bounded source proposal lane. The engine label is a routing
 // preference, not evidence that an external CLI ran. No shell or publish access.
-export function createTeamTaskRuntime({db,apiKey,loadAuthorizedTask,record,verify,fetcher=fetch}={}){
+export function createTeamTaskRuntime({db,apiKey,groqApiKey,groqFreeVerified=false,loadAuthorizedTask,record,verify,fetcher=fetch}={}){
  if(typeof loadAuthorizedTask!=='function'||typeof record!=='function')throw Error('invalid_task_runtime');
  const verifier=createSourceVerification({verify});
  let active=false;
@@ -24,7 +24,7 @@ export function createTeamTaskRuntime({db,apiKey,loadAuthorizedTask,record,verif
    const engine=selectEngineeringAgent({task:'patch',job,project:task.project,evidenceByEngine:task.evidenceByEngine});
    if(!engine)throw Error('no_qualified_engine');
    const ctx={engine,projectId,taskId,repository:job.repository,baseSha:job.baseSha,phase:'patch'};
-   const gateway=createTeamModelBoundary({db,apiKey,fetcher,record,authorize:async request=>{
+   const gateway=createTeamModelBoundary({db,apiKey,groqApiKey,groqFreeVerified,fetcher,record,authorize:async request=>{
     if(!Object.keys(ctx).every(k=>request[k]===ctx[k]))return false;
     const current=await loadAuthorizedTask({projectId,taskId});
     return current?.id===taskId&&current?.project?.id===projectId&&current.status==='running'&&current.publicSourceApproved===true&&current.verifierAvailable===true&&current.task==='patch'&&current.job?.repository===job.repository&&current.job?.branch===job.branch&&current.job?.baseSha===job.baseSha&&current.job?.goal===job.goal&&current.allowedPaths?.length===1&&current.allowedPaths[0]===path&&current.snapshot instanceof Map&&current.snapshot.get(path)===old&&selectEngineeringAgent({task:'patch',job:current.job,project:current.project,evidenceByEngine:current.evidenceByEngine})===engine;
