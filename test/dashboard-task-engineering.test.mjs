@@ -24,7 +24,8 @@ test('freshness candidate applies exact bounded patches and passes the immutable
  const kind='dashboard-data-freshness';
  const proposal=JSON.stringify({patches:[
   {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
-  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();
+    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
  ]});
  const candidate=materializeDashboardCandidate(kind,sources,proposal);
  assert.equal(verifyDashboardCandidate(kind,candidate),true);
@@ -49,7 +50,8 @@ test('retry candidate must expose persisted attempts in the API and bilingual UI
 test('rejects duplicate anchors, protected paths and candidates that fail acceptance',()=>{
  const valid={patches:[
   {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
-  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();
+    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
  ]};
  const duplicate=structuredClone(valid);duplicate.patches[0].find='absent';
  assert.throws(()=>materializeDashboardCandidate('dashboard-data-freshness',sources,JSON.stringify(duplicate)),/anchor_mismatch/);
@@ -66,7 +68,8 @@ test('generation uses only the zero-cost provider, records usage and accepts the
   const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
   const proposal=JSON.stringify({patches:[
    {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
-   {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+   {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();
+    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
   ]});
   const events=[];let sent;
   const fetcher=async(_url,init)=>{sent=JSON.parse(init.body);return Response.json({usage:{cost:0,prompt_tokens:100,completion_tokens:80},choices:[{finish_reason:'stop',message:{content:proposal}}]});};
@@ -86,4 +89,15 @@ test('quota denial stops before provider transport and does not claim a proposal
  assert.equal(fetched,false);
  assert.deepEqual(events.map(event=>event[1]),['daily_quota']);
 });
-\ntest('generation exposes only allowlisted provider error codes for diagnosis',async()=>{\n const sql=new DatabaseSync(':memory:');\n try{\n  sql.exec(budgetSchema);\n  const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};\n  for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']){\n   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async()=>{},fetcher:async()=>{throw Error(message);}});\n   assert.equal(result.reason,expected);\n  }\n }finally{sql.close();}\n});\n
+
+test('generation exposes only allowlisted provider error codes for diagnosis',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(budgetSchema);
+  const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
+  for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']){
+   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async()=>{},fetcher:async()=>{throw Error(message);}});
+   assert.equal(result.reason,expected);
+  }
+ }finally{sql.close();}
+});
