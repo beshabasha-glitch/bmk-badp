@@ -23,6 +23,10 @@ jobs:
       DO_NOT_TRACK: "1"
       HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
+      - uses: actions/setup-python@v6
+        if: matrix.agent == 'aider' || matrix.agent == 'sweagent'
+        with:
+          python-version: '3.12'
       - name: Aider
         if: matrix.agent == 'aider'
         shell: bash
@@ -53,7 +57,10 @@ jobs:
         if: matrix.agent == 'cline'
         shell: bash
         run: |
-          npm install --global cline@4.1.28
+          version="$(npm view cline dist-tags.latest)"
+          test -n "$version"
+          echo "Resolved Cline version: $version"
+          npm install --global "cline@$version"
           cline version
           cline --help
       - name: SWE-agent
