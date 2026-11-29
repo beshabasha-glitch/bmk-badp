@@ -17,7 +17,9 @@ export function createOpenRouterFreeTransport({apiKey,admission,publicSourceAppr
    const reader=r.body.getReader();let length=0;const chunks=[];
    try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>400000){await reader.cancel();throw Error('cloud_response_limit');}chunks.push(value);}}finally{reader.releaseLock();}
    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
-   if(data.usage?.cost!==0||data.choices?.[0]?.finish_reason!=='stop'||typeof data.choices[0].message?.content!=='string')throw Error('cloud_response_unverified');
+   if(data.usage?.cost!==0)throw Error('cloud_cost_unverified');
+   if(data.choices?.[0]?.finish_reason!=='stop')throw Error('cloud_finish_unverified');
+   if(typeof data.choices[0].message?.content!=='string')throw Error('cloud_content_unverified');
    onUsage?.(data.usage);
    return data.choices[0].message.content;
   }finally{busy=false;}
