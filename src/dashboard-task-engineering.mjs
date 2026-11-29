@@ -98,7 +98,8 @@ export async function generateDashboardCandidate({kind,sources,opportunity,db,ap
   }catch(error){
    const quota=/cloud_quota_denied/.test(error.message);
    await record('openrouter-free',quota?'daily_quota':'provider_or_validation_failure',usage);
-   reason=quota?'daily_quota':'provider_or_validation_failure';
+   const safeCode=typeof error?.message==='string'?error.message.match(/^(?:cloud_[a-z_]+|invalid_dashboard_[a-z_]+|dashboard_[a-z_]+)$/)?.[0]:null;
+   reason=quota?'daily_quota':safeCode??'provider_or_validation_failure';
    if(quota)break;
   }
  }
