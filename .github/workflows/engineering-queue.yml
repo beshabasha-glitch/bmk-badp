@@ -2,7 +2,15 @@ name: BADP Engineering Queue
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/engineering-queue.yml', 'scripts/engineering-queue.mjs']
+    paths:
+      - '.github/workflows/engineering-queue.yml'
+      - 'scripts/engineering-queue.mjs'
+      - 'scripts/locale-engineering.mjs'
+      - 'src/dashboard-task-engineering.mjs'
+      - 'src/openrouter-free.mjs'
+      - 'src/groq-transport.mjs'
+      - 'src/d1-ai-budget.mjs'
+      - 'src/development-schemas.mjs'
   workflow_dispatch:
   schedule:
     - cron: '3,13,23,33,43,53 * * * *'
@@ -40,6 +48,11 @@ jobs:
           if test -f "$RUNNER_TEMP/engineering-candidate.json"; then
             echo 'ready=true' >> "$GITHUB_OUTPUT"
             sha256sum "$RUNNER_TEMP/engineering-candidate.json" | awk '{print "digest="$1}' >> "$GITHUB_OUTPUT"
+          fi
+          if test -f "$RUNNER_TEMP/engineering-candidate.json"; then
+            echo 'Candidate produced; independent verification and publication gates still required.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No candidate produced. A successful prepare job does not prove autonomous development; inspect the claim log for paused, idle, deferred or blocked tasks.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Detect repository discovery report
         id: discovery
