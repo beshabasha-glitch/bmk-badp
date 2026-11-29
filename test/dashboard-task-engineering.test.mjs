@@ -103,7 +103,18 @@ test('provider quota is not reported as the final reason when Groq returns an in
  assert.deepEqual(reservations,['openrouter-free','groq','groq']);
  assert.equal(calls,2);
  assert.deepEqual(outcomes,['daily_quota','invalid_proposal','invalid_proposal']);
- assert.equal(result.reason,'invalid_dashboard_patches');
+ assert.deepEqual(result,{reason:'daily_quota',diagnostic:'invalid_dashboard_patches'});
+});
+
+test('quota deferral preserves the last bounded provider failure reason',async()=>{
+ let groqReservations=0;const outcomes=[];let calls=0;
+ const db={prepare:()=>({bind:provider=>({run:async()=>({meta:{changes:provider==='groq'&&++groqReservations===1?1:0}})})})};
+ const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'free',groqApiKey:'free-groq',groqFreeVerified:true,record:async(_provider,outcome)=>outcomes.push(outcome),fetcher:async()=>{
+  calls++;return Response.json({choices:[{finish_reason:'stop',message:{content:'{"patches":[]}'}}],usage:{}});
+ }});
+ assert.equal(calls,1);
+ assert.deepEqual(outcomes,['daily_quota','invalid_proposal','daily_quota']);
+ assert.deepEqual(result,{reason:'daily_quota',diagnostic:'invalid_dashboard_patches'});
 });
 
 test('generation exposes only allowlisted provider error codes for diagnosis',async()=>{
