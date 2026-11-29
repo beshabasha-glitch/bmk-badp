@@ -7,7 +7,9 @@ test('eight bounded reservations per UTC day across instances',async()=>{
  try{sql.exec(budgetSchema);
  const db={prepare:q=>({bind:(...args)=>({run:()=>({meta:{changes:Number(sql.prepare(q).run(...args).changes)}})})})};
  const req={providerId:'groq',inputBytes:100,maxCompletionTokens:2048};
- assert.equal((await d1AiBudget(db).reserve({...req,inputBytes:19000})).allowed,false);
+ const largeContext={providerId:'openrouter-free',inputBytes:32000,maxCompletionTokens:2048};
+ assert.equal((await d1AiBudget(db).reserve(largeContext)).allowed,true);
+ assert.equal(sql.prepare('SELECT units FROM ai_daily_budget WHERE provider=?').get('openrouter-free').units,34048);
  const results=await Promise.all(Array.from({length:9},()=>d1AiBudget(db).reserve(req)));
  assert.equal(results.filter(x=>x.allowed).length,8);
  assert.equal(sql.prepare('SELECT requests FROM ai_daily_budget WHERE provider=?').get('groq').requests,8);
