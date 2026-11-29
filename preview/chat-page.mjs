@@ -160,6 +160,20 @@ function client() {
         discoveryPanel.append(list);
       }else discoveryPanel.append(node('p',t('No research work orders were identified.','لم تُكتشف مهام بحث هندسي.')));
       discoveryPanel.append(node('small',t('Findings are review-only and cannot authorize execution.','النتائج للمراجعة فقط ولا تمنح صلاحية التنفيذ.')));
+      const opportunities=Array.isArray(discovery.report.dashboardOpportunities)?discovery.report.dashboardOpportunities:[];
+      if(opportunities.length){
+        discoveryPanel.append(node('h3',t('Dashboard requirements not yet met','متطلبات لوحة المتابعة غير المكتملة')));
+        const list=node('ul');
+        for(const item of opportunities){
+          const line=node('li');
+          line.append(node('span',(item.title||item.requirement)+' · '+(item.status||'review-required')));
+          line.append(' ',node('small',item.verifierAvailable
+            ?t('Trusted verifier available','يوجد تحقق موثوق')
+            :t('Execution blocked: trusted task-specific test is not registered','التنفيذ متوقف: لم يُسجل اختبار موثوق خاص بالمهمة')));
+          list.append(line);
+        }
+        discoveryPanel.append(list);
+      }
     }
     renderEngineering({tasks,intake,usage});
   }
