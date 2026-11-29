@@ -100,9 +100,12 @@ async function discoverAndClaim() {
     const original = execFileSync('git',['show',base+':'+target.path],{encoding:'utf8'});
     if (!hasGap(kind,original)) continue;
     findings.push(kind);
-    if ((await query('SELECT id FROM engineering_model_tasks WHERE owner=? AND kind=?',previous.owner,kind)).length) continue;
+    // A task is unique per discovery base: later code changes may expose a
+    // genuinely new occurrence of the same bounded gap, but scheduled runs
+    // must not reset exhausted attempts on an unchanged repository revision.
+    if ((await query("SELECT id FROM engineering_model_tasks WHERE owner=? AND kind=? AND (status IN ('queued','running','paused') OR base_sha=?) LIMIT 1",previous.owner,kind,base)).length) continue;
     const evidence = await research(kind);
-    await query('INSERT OR IGNORE INTO engineering_model_tasks(id,owner,kind,research) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',randomUUID(),previous.owner,kind,JSON.stringify(evidence));
+    await query('INSERT OR IGNORE INTO engineering_model_tasks(id,owner,kind,research,base_sha) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',randomUUID(),previous.owner,kind,JSON.stringify(evidence),base);
   }
   if(intake) await query("UPDATE engineering_intake SET status='inspected',run_id=?,summary=? WHERE id=? AND status='queued' AND EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)",run,JSON.stringify(findings),intake.id);
   await query("UPDATE engineering_model_tasks SET status='blocked',lease_until=0,reason='attempts_exhausted' WHERE status='running' AND attempts>=3 AND lease_until<unixepoch()");
