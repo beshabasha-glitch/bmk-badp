@@ -95,7 +95,7 @@ test('provider quota is not reported as the final reason when Groq returns an in
  const reservations=[];const outcomes=[];let calls=0;
  const db={prepare:()=>({bind:provider=>({run:async()=>{reservations.push(provider);return {meta:{changes:provider==='groq'?1:0}};}})})};
  const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'free',groqApiKey:'free-groq',groqFreeVerified:true,record:async(_provider,outcome)=>outcomes.push(outcome),fetcher:async url=>{
-  calls++;assert.match(url,/api\\.groq\\.com/);
+  calls++;assert.match(url,/api\.groq\.com/);
   return Response.json({choices:[{finish_reason:'stop',message:{content:'{"patches":[]}'}}],usage:{}});
  }});
  assert.deepEqual(reservations,['openrouter-free','groq','groq']);
