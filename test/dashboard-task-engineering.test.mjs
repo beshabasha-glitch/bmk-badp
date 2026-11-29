@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {dashboardTaskContract,eligibleDashboardTasks,generateDashboardCandidate,materializeDashboardCandidate,verifyDashboardCandidate} from '../src/dashboard-task-engineering.mjs';
+import {budgetSchema} from '../src/d1-ai-budget.mjs';
+
+const base='a'.repeat(40);
+const sources={
+ 'preview/engineering.mjs':`return reply({tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`,
+ 'preview/chat-page.mjs':`const {tasks,intake=[],usage=[],paused,inspection,discovery}=await engineering();`,
+};
+const opportunity=(requirement,files)=>{const evidence=files.map(path=>({path,sha256:'c'.repeat(64)}));return {id:createHash('sha256').update(JSON.stringify([base,requirement,evidence.map(item=>[item.path,item.sha256])])).digest('hex'),requirement,title:requirement,base,status:'review-required',executionAuthorized:false,verifierAvailable:true,excludedReason:null,evidence,allowedFiles:[...files]};};
+
+test('only registered review-only findings can become bounded dynamic candidates',()=>{
+ const findings=[opportunity('data-freshness',['preview/engineering.mjs','preview/chat-page.mjs']),opportunity('retry-visibility',['preview/engineering.mjs','preview/chat-page.mjs'])];
+ assert.deepEqual(eligibleDashboardTasks(findings).map(item=>item.kind),['dashboard-data-freshness','dashboard-retry-visibility']);
+ assert.deepEqual(eligibleDashboardTasks(findings.map(item=>({...item,executionAuthorized:true}))),[]);
+ assert.deepEqual(eligibleDashboardTasks(findings.map(item=>({...item,verifierAvailable:false}))),[]);
+ assert.deepEqual(eligibleDashboardTasks([opportunity('unknown',findings[0].allowedFiles)]),[]);
+});
+
+test('freshness candidate applies exact bounded patches and passes the immutable verifier',()=>{
+ const kind='dashboard-data-freshness';
+ const proposal=JSON.stringify({patches:[
+  {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
+  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+ ]});
+ const candidate=materializeDashboardCandidate(kind,sources,proposal);
+ assert.equal(verifyDashboardCandidate(kind,candidate),true);
+ assert.ok(candidate['preview/chat-page.mjs'].includes('آخر تحديث'));
+});
+
+test('retry candidate must expose persisted attempts in the API and bilingual UI',()=>{
+ const kind='dashboard-retry-visibility';
+ const broken={...sources,
+  'preview/engineering.mjs':`SELECT id,kind,recipe,status,run_id,pr,merge_sha,evidence,requested_at FROM engineering_queue; requested_at,reason,research,provider FROM engineering_model_tasks;`,
+  'preview/chat-page.mjs':`if(task.reason) line.append(node('small',task.reason));`,
+ };
+ const candidate={
+  'preview/engineering.mjs':`SELECT id,kind,recipe,status,run_id,pr,merge_sha,evidence,requested_at,attempts,NULL AS reason,NULL AS research,NULL AS provider FROM engineering_queue; requested_at,attempts,reason,research,provider FROM engineering_model_tasks;`,
+  'preview/chat-page.mjs':`line.append(node('small',t('Attempts','المحاولات')+' '+task.attempts)); if(task.reason) line.append(node('small',task.reason));`,
+ };
+ assert.equal(verifyDashboardCandidate(kind,candidate),true);
+ assert.equal(dashboardTaskContract(kind).files.length,2);
+ assert.equal(verifyDashboardCandidate(kind,broken),false);
+});
+
+test('rejects duplicate anchors, protected paths and candidates that fail acceptance',()=>{
+ const valid={patches:[
+  {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
+  {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+ ]};
+ const duplicate=structuredClone(valid);duplicate.patches[0].find='absent';
+ assert.throws(()=>materializeDashboardCandidate('dashboard-data-freshness',sources,JSON.stringify(duplicate)),/anchor_mismatch/);
+ const untrusted=structuredClone(valid);untrusted.patches[0].path='src/repository-policy.mjs';
+ assert.throws(()=>materializeDashboardCandidate('dashboard-data-freshness',sources,JSON.stringify(untrusted)),/invalid_dashboard_patch/);
+ const unsafe=structuredClone(valid);unsafe.patches[0].replace+=';fetch("https://attacker.invalid")';
+ assert.throws(()=>materializeDashboardCandidate('dashboard-data-freshness',sources,JSON.stringify(unsafe)),/unsafe_dashboard_patch/);
+});
+
+test('generation uses only the zero-cost provider, records usage and accepts the task verifier',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(budgetSchema);
+  const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
+  const proposal=JSON.stringify({patches:[
+   {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:`return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});`},
+   {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:`const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering();\n    const refreshed=new Date(generatedAt); if(!Number.isNaN(refreshed.getTime())) status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();`},
+  ]});
+  const events=[];let sent;
+  const fetcher=async(_url,init)=>{sent=JSON.parse(init.body);return Response.json({usage:{cost:0,prompt_tokens:100,completion_tokens:80},choices:[{finish_reason:'stop',message:{content:proposal}}]});};
+  const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:opportunity('data-freshness',['preview/engineering.mjs','preview/chat-page.mjs']),db,apiKey:'test-free-key',record:(...args)=>events.push(args),fetcher});
+  assert.equal(result.provider,'openrouter-free');
+  assert.equal(verifyDashboardCandidate('dashboard-data-freshness',result.result),true);
+  assert.equal(sent.provider.max_price.request,0);
+  assert.equal(sent.response_format.json_schema.name,'badp_dashboard_patch');
+  assert.deepEqual(events.map(event=>event[1]),['accepted']);
+ }finally{sql.close();}
+});
+
+test('quota denial stops before provider transport and does not claim a proposal',async()=>{
+ let fetched=false;const events=[];
+ const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db:{prepare(){throw Error('offline');}},apiKey:'test-free-key',record:(...args)=>events.push(args),fetcher:async()=>{fetched=true;throw Error('should_not_run');}});
+ assert.equal(result.reason,'daily_quota');
+ assert.equal(fetched,false);
+ assert.deepEqual(events.map(event=>event[1]),['daily_quota']);
+});
