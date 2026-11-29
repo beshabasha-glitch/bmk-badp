@@ -57,7 +57,7 @@ jobs:
         if: matrix.agent == 'cline'
         shell: bash
         run: |
-          version="$(npm view cline dist-tags.latest)"
+          version="3.0.76"
           test -n "$version"
           echo "Resolved Cline version: $version"
           npm install --global "cline@$version"
@@ -68,7 +68,10 @@ jobs:
         shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/sweagent"
-          "$RUNNER_TEMP/sweagent/bin/pip" install 'git+https://github.com/SWE-agent/SWE-agent.git@v1.1.0'
+          git clone --depth 1 --branch v1.1.0 https://github.com/SWE-agent/SWE-agent.git "$RUNNER_TEMP/swe-src"
+          cd "$RUNNER_TEMP/swe-src"
+          mkdir -p trajectories
+          "$RUNNER_TEMP/sweagent/bin/pip" install -e .
           "$RUNNER_TEMP/sweagent/bin/sweagent" --help
           docker --version
       - name: Record qualification boundary
