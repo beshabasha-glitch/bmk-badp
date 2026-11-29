@@ -68,6 +68,7 @@ async function inspectIdleRepository() {
     const report=JSON.parse(readFileSync(reportPath,'utf8'));
     assert.equal(report.base,base);
     assert.ok(report.findings.length<=100 && report.findings.every(f=>f.executionAuthorized===false && f.status==='review-required'));
+    assert.ok(Array.isArray(report.dashboardOpportunities)&&report.dashboardOpportunities.length<=20&&report.dashboardOpportunities.every(item=>item.executionAuthorized===false&&item.status==='review-required'&&item.verifierAvailable===false&&item.excludedReason==='trusted_task_specific_verifier_missing'));
     const serialized=JSON.stringify(report);
     assert.ok(Buffer.byteLength(serialized)<=100000);
     await statement('INSERT OR IGNORE INTO engineering_discovery_runs(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',day,base,run,serialized);
