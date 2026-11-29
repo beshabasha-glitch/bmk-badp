@@ -13,7 +13,11 @@ export function createOpenRouterFreeTransport({apiKey,admission,publicSourceAppr
    const permit=await admission.reserve({providerId:'openrouter-free',phase:'patch',inputBytes:Buffer.byteLength(JSON.stringify(messages)),maxCompletionTokens:2048});
    if(permit?.allowed!==true)throw Error('cloud_quota_denied');
    const r=await fetcher('https://openrouter.ai/api/v1/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{authorization:'Bearer '+apiKey,'content-type':'application/json'},body:JSON.stringify({model:'openrouter/free',messages:messages.map(m=>({role:m.role,content:m.content})),max_tokens:2048,temperature:0,stream:false,...(jsonOutput===true?{response_format:(Object.hasOwn(developmentSchemas,phase)?{type:'json_schema',json_schema:{name:'badp_'+phase,strict:true,schema:developmentSchemas[phase]}}:{type:'json_object'})}:{}),provider:{max_price:{prompt:0,completion:0,request:0},data_collection:'deny',...(jsonOutput===true?{require_parameters:true}:{})}})});
-   if(!r.ok||!r.body)throw Error('cloud_unavailable');
+   if(!r.ok){
+    const code=r.status===401?'cloud_auth_rejected':r.status===403?'cloud_policy_rejected':r.status===429?'cloud_rate_limited':(r.status===400||r.status===422)?'cloud_request_rejected':r.status>=500?'cloud_upstream_unavailable':'cloud_http_unexpected';
+    throw Error(code);
+   }
+   if(!r.body)throw Error('cloud_response_body_missing');
    const reader=r.body.getReader();let length=0;const chunks=[];
    try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>400000){await reader.cancel();throw Error('cloud_response_limit');}chunks.push(value);}}finally{reader.releaseLock();}
    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
