@@ -11,6 +11,7 @@ on:
       - 'src/groq-transport.mjs'
       - 'src/d1-ai-budget.mjs'
       - 'src/development-schemas.mjs'
+      - 'src/provider-readiness.mjs'
   workflow_dispatch:
   schedule:
     - cron: '3,13,23,33,43,53 * * * *'
@@ -44,6 +45,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           BADP_GROQ_FREE_VERIFIED: ${{ vars.BADP_GROQ_FREE_VERIFIED }}
         run: |
+          node --input-type=module -e "import {providerReadiness} from './src/provider-readiness.mjs'; console.log('Provider readiness: '+JSON.stringify(providerReadiness(process.env)))"
           node scripts/engineering-queue.mjs prepare
           if test -f "$RUNNER_TEMP/engineering-candidate.json"; then
             echo 'ready=true' >> "$GITHUB_OUTPUT"
