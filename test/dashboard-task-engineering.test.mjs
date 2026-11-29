@@ -79,6 +79,8 @@ test('generation uses only the zero-cost provider, records usage and accepts the
   assert.equal(verifyDashboardCandidate('dashboard-data-freshness',result.result),true);
   assert.equal(sent.provider.max_price.request,0);
   assert.equal(sent.response_format.json_schema.name,'badp_dashboard_patch');
+  assert.match(sent.messages[0].content,/plain JavaScript with existing variables/);
+  assert.match(sent.messages[0].content,/Do not include comments, HTML, URLs/);
   assert.deepEqual(events.map(event=>event[1]),['accepted']);
  }finally{sql.close();}
 });
