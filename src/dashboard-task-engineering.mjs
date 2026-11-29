@@ -154,5 +154,5 @@ export async function generateDashboardCandidate({kind,sources,opportunity,db,ap
   }
  }
  }
- return {reason:outcomes.length>0&&outcomes.every(outcome=>outcome==='daily_quota')?'daily_quota':reason};
+ if(outcomes.includes('daily_quota')){\n  const diagnostic=[...outcomes].reverse().find(outcome=>outcome!=='daily_quota');\n  return {reason:'daily_quota',...(diagnostic?{diagnostic}:{})};\n }\n return {reason};
 }
