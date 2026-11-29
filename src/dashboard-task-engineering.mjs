@@ -73,6 +73,39 @@ export function materializeDashboardCandidate(kind,sources,proposal){
  return applyPatches(kind,sources,parsed.patches);
 }
 
+// Use contract-specific exact source windows for Groq only. Never widen the
+// allowed paths or replace full-source materialization with truncated text.
+const contextAnchors=Object.freeze({
+ 'dashboard-data-freshness':Object.freeze({
+  'preview/engineering.mjs':['return reply({tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});'],
+  'preview/chat-page.mjs':['const {tasks,intake=[],usage=[],paused,inspection,discovery}=await engineering();',"const status=$('engineering-inspection');"],
+ }),
+ 'dashboard-retry-visibility':Object.freeze({
+  'preview/engineering.mjs':['SELECT id,kind,recipe,status,run_id,pr,merge_sha,evidence,requested_at,','UNION ALL SELECT id,kind,NULL,status,run_id,pr,merge_sha,evidence,requested_at,'],
+  'preview/chat-page.mjs':['if(task.reason) line.append'],
+ }),
+});
+export function compactDashboardContext(kind,sources){
+ const contract=dashboardTaskContract(kind),anchors=contextAnchors[kind];
+ if(!contract||!anchors||!sources)return null;
+ const result={};
+ for(const path of contract.files){
+  const source=sources[path];
+  if(typeof source!=='string')return null;
+  const lines=source.split('\n');
+  const positions=[];
+  for(const anchor of anchors[path]){
+   const matches=lines.flatMap((line,i)=>line.includes(anchor)?[i]:[]);
+   if(matches.length!==1)return null;
+   positions.push(matches[0]);
+  }
+  const start=Math.max(0,Math.min(...positions)-5),end=Math.min(lines.length,Math.max(...positions)+9);
+  result[path]=lines.slice(start,end).join('\n');
+  if(Buffer.byteLength(result[path])>6000)return null;
+ }
+ return Object.freeze(result);
+}
+
 export async function generateDashboardCandidate({kind,sources,opportunity,db,apiKey,groqApiKey,groqFreeVerified=false,record,fetcher=fetch}={}){
  const contract=dashboardTaskContract(kind);
  if(!contract||!sources||typeof record!=='function')return {reason:'provider_unconfigured'};
@@ -97,9 +130,13 @@ export async function generateDashboardCandidate({kind,sources,opportunity,db,ap
  for(let attempt=0;attempt<2;attempt++){
   usage=undefined;
   try{
-   const attemptMessages=attempt===0?messages:[messages[0],{role:'user',content:JSON.stringify({goal:contract.goal,task:opportunity,files:context,retry:'The prior candidate failed local contract validation. Return a corrected, smaller patch set satisfying every acceptance check. Do not include commentary or repeat unsafe code.'})}];
+   let attemptMessages=attempt===0?messages:[messages[0],{role:'user',content:JSON.stringify({goal:contract.goal,task:opportunity,files:context,retry:'The prior candidate failed local contract validation. Return a corrected, smaller patch set satisfying every acceptance check. Do not include commentary or repeat unsafe code.'})}];
    if(provider==='groq'&&Buffer.byteLength(JSON.stringify(attemptMessages))>16000){
-    reason='groq_context_limit';outcomes.push(reason);await record(provider,reason,undefined);break;
+    const compact=compactDashboardContext(kind,context);
+    if(compact)attemptMessages=[messages[0],{role:'user',content:JSON.stringify({goal:contract.goal,files:compact,contextMode:'exact excerpts only; use a unique exact anchor from the excerpt per file; omitted source remains unchanged',...(attempt?{retry:'Correct the previous invalid proposal using smaller exact anchors.'}:{})})}];
+    if(!compact||Buffer.byteLength(JSON.stringify(attemptMessages))>16000){
+     reason='groq_context_limit';outcomes.push(reason);await record(provider,reason,undefined);break;
+    }
    }
    const proposal=await send({messages:attemptMessages,jsonOutput:true,phase:'dashboard_patch'});
    const result=materializeDashboardCandidate(kind,sources,proposal);
