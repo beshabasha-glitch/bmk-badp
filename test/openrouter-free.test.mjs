@@ -29,3 +29,17 @@ test('classifies bounded finish and content failures without retrying',async()=>
   await assert.rejects(run({messages}),new RegExp(expected));assert.equal(calls,1);
  }
 });
+
+test('maps HTTP failures to safe bounded reasons without reading response bodies or retrying',async()=>{
+ for(const [status,expected] of [[401,'cloud_auth_rejected'],[403,'cloud_policy_rejected'],[429,'cloud_rate_limited'],[422,'cloud_request_rejected'],[503,'cloud_upstream_unavailable'],[418,'cloud_http_unexpected']]){
+  let calls=0;let reserved=0;
+  const run=createOpenRouterFreeTransport({...base,admission:{reserve:async()=>{reserved++;return {allowed:true};}},fetcher:async()=>{calls++;return new Response('private upstream detail',{status});}});
+  await assert.rejects(run({messages}),new RegExp(expected));
+  assert.equal(calls,1);assert.equal(reserved,1);
+ }
+});
+
+test('reports a missing HTTP response body with a safe code',async()=>{
+ const run=createOpenRouterFreeTransport({...base,fetcher:async()=>new Response(null,{status:200})});
+ await assert.rejects(run({messages}),/cloud_response_body_missing/);
+});
