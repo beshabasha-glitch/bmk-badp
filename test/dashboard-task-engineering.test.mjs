@@ -86,3 +86,4 @@ test('quota denial stops before provider transport and does not claim a proposal
  assert.equal(fetched,false);
  assert.deepEqual(events.map(event=>event[1]),['daily_quota']);
 });
+\ntest('generation exposes only allowlisted provider error codes for diagnosis',async()=>{\n const sql=new DatabaseSync(':memory:');\n try{\n  sql.exec(budgetSchema);\n  const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};\n  for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']){\n   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async()=>{},fetcher:async()=>{throw Error(message);}});\n   assert.equal(result.reason,expected);\n  }\n }finally{sql.close();}\n});\n
