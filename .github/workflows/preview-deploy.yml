@@ -32,7 +32,7 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -eu
-          for migration in db/0015_engineering_discovery_reports.sql db/0016_engineering_discovery_history.sql db/0017_reusable_model_task_kinds.sql db/0018_dynamic_model_task_kinds.sql; do
+          for migration in db/0015_engineering_discovery_reports.sql db/0016_engineering_discovery_history.sql db/0017_reusable_model_task_kinds.sql db/0018_dynamic_model_task_kinds.sql db/0019_engineering_usage_attempts.sql; do
             if test "$migration" = db/0017_reusable_model_task_kinds.sql; then
               applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
                 -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
@@ -46,6 +46,15 @@ jobs:
               applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
                 -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
                 --data '{"sql":"SELECT name FROM sqlite_master WHERE type=\u0027index\u0027 AND name=\u0027engineering_model_tasks_dynamic_kind\u0027"}' \
+                'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
+              if printf '%s' "$applied" | jq -e '.success == true and (.result[0].results | length > 0)' >/dev/null; then
+                continue
+              fi
+            fi
+            if test "$migration" = db/0019_engineering_usage_attempts.sql; then
+              applied="$(curl --fail --silent --show-error --max-time 20 -X POST \
+                -H "Authorization: Bearer $CF_TOKEN" -H 'Content-Type: application/json' \
+                --data '{"sql":"SELECT name FROM sqlite_master WHERE type=\u0027index\u0027 AND name=\u0027engineering_usage_attempts_recorded\u0027"}' \
                 'https://api.cloudflare.com/client/v4/accounts/bae249433042911808956a8d6f145ba2/d1/database/c52bcd53-f510-4340-9a96-30eef4127345/query')"
               if printf '%s' "$applied" | jq -e '.success == true and (.result[0].results | length > 0)' >/dev/null; then
                 continue
