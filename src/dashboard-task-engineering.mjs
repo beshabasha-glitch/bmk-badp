@@ -144,7 +144,7 @@ export async function generateDashboardCandidate({kind,sources,opportunity,db,ap
    return {proposal,provider,result};
   }catch(error){
    const quota=/^(?:cloud|groq)_quota_denied$/.test(error.message);
-   const safeCode=typeof error?.message==='string'?error.message.match(/^(?:cloud_[a-z_]+|groq_[a-z_]+|invalid_dashboard_[a-z_]+|dashboard_[a-z_]+)$/)?.[0]:null;
+   const safeCode=typeof error?.message==='string'?error.message.match(/^(?:cloud_[a-z_]+|groq_[a-z_]+|invalid_dashboard_[a-z_]+|dashboard_[a-z_]+|unsafe_dashboard_patch)$/)?.[0]:null;
    reason=quota?'daily_quota':safeCode??'provider_or_validation_failure';
    outcomes.push(reason);
    const auditOutcome=quota?'daily_quota':safeCode?.startsWith('invalid_dashboard_')||safeCode==='dashboard_acceptance_failed'?'invalid_proposal':'provider_or_validation_failure';
