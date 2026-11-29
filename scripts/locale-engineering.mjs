@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {createGroqTransport} from '../src/groq-transport.mjs';
 import {createOpenRouterFreeTransport} from '../src/openrouter-free.mjs';
 import {d1AiBudget} from '../src/d1-ai-budget.mjs';
+import {groqFreePlanVerified} from '../src/provider-readiness.mjs';
 
 export const targets = Object.freeze({
   'theme-actions': {
@@ -86,7 +87,7 @@ export async function generate(kind, source, db, env, record, previousReason) {
   const providers = [];
   let usage;
   const onUsage = value => {usage=value;};
-  if (env.BADP_GROQ_FREE_VERIFIED === 'true' && env.GROQ_API_KEY) {
+  if (groqFreePlanVerified(env.BADP_GROQ_FREE_VERIFIED) && env.GROQ_API_KEY) {
     providers.push(['groq',createGroqTransport({apiKey:env.GROQ_API_KEY,model:'openai/gpt-oss-20b',admission,freePlanVerified:true,publicSourceApproved:true,onUsage})]);
   }
   if (env.OPENROUTER_API_KEY) {
