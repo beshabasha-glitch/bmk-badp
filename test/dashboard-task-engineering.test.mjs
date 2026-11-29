@@ -95,7 +95,7 @@ test('generation exposes only allowlisted provider error codes for diagnosis',as
  try{
   sql.exec(budgetSchema);
   const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
-  for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']){
+  for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']]){
    const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async()=>{},fetcher:async()=>{throw Error(message);}});
    assert.equal(result.reason,expected);
   }
