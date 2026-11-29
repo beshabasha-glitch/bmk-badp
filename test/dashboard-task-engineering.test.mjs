@@ -98,10 +98,14 @@ test('generation exposes only allowlisted provider error codes for diagnosis',as
   const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
   for(const [message,expected] of [['cloud_unavailable','cloud_unavailable'],['cloud_rate_limited','cloud_rate_limited'],['invalid_dashboard_proposal','invalid_dashboard_proposal'],['private provider detail with secret value','provider_or_validation_failure']]){
    let calls=0;const outcomes=[];
-   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async(_provider,outcome)=>outcomes.push(outcome),fetcher:async()=>{calls++;throw Error(message);}});
+   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-free-key',record:async(_provider,outcome)=>{
+    sql.exec(\"CREATE TABLE IF NOT EXISTS engineering_usage (provider TEXT NOT NULL CHECK(provider IN ('groq','openrouter-free')), outcome TEXT NOT NULL CHECK(outcome IN ('accepted','daily_quota','provider_or_validation_failure','invalid_proposal')))\" );
+    sql.prepare('INSERT INTO engineering_usage(provider,outcome) VALUES (?,?)').run(_provider,outcome);outcomes.push(outcome);
+   },fetcher:async()=>{calls++;throw Error(message);}});
    assert.equal(result.reason,expected);
    assert.equal(calls,message.startsWith('cloud_')?1:2);
    assert.equal(outcomes.length,calls);
+   assert.deepEqual(outcomes,Array(calls).fill(message==='invalid_dashboard_proposal'?'invalid_proposal':'provider_or_validation_failure'));
   }
  }finally{sql.close();}
 });
@@ -123,7 +127,7 @@ test('switches to verified free Groq when OpenRouter is unavailable, preserving 
   const result=await generateDashboardCandidate(args);
   assert.equal(result.provider,'groq');assert.equal(calls.length,2);
   assert.equal(calls[0][1],'Bearer test-openrouter');assert.equal(calls[1][1],'Bearer test-groq');
-  assert.deepEqual(events.map(e=>e.slice(0,2)),[['openrouter-free','cloud_upstream_unavailable'],['groq','accepted']]);
+  assert.deepEqual(events.map(e=>e.slice(0,2)),[['openrouter-free','provider_or_validation_failure'],['groq','accepted']]);
   assert.deepEqual(sql.prepare('SELECT provider,requests FROM ai_daily_budget ORDER BY provider').all().map(x=>[x.provider,x.requests]),[['groq',1],['openrouter-free',1]]);
   calls.length=0;await generateDashboardCandidate({...args,groqFreeVerified:false});assert.equal(calls.length,1);
  }finally{sql.close();}
