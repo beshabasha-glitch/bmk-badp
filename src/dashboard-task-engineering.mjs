@@ -7,7 +7,7 @@ const contracts=Object.freeze({
  'dashboard-data-freshness':Object.freeze({
   requirement:'data-freshness',priority:1,
   files:Object.freeze(['preview/engineering.mjs','preview/chat-page.mjs']),
-  goal:'Return exactly two patches, one per allowed file. In preview/engineering.mjs, add generatedAt:new Date().toISOString() to the existing reply object immediately before tasks:results. In preview/chat-page.mjs, use one exact multiline find anchor spanning the existing engineering() destructuring and engineering-inspection status.textContent assignment; add generatedAt to the destructuring and append a bilingual last-refreshed label using t(\\'Last updated: \\',\\'آخر تحديث: \\') and new Date(generatedAt).toLocaleString() to that existing status text. Preserve all existing behavior.',
+  goal:'Return exactly two patches, one per allowed file. In preview/engineering.mjs, add generatedAt:new Date().toISOString() to the existing reply object immediately before tasks:results. In preview/chat-page.mjs, use one exact multiline find anchor spanning the existing engineering() destructuring and engineering-inspection status.textContent assignment; add generatedAt to the destructuring and append a bilingual last-refreshed label using t(\'Last updated: \',\'آخر تحديث: \') and new Date(generatedAt).toLocaleString() to that existing status text. Preserve all existing behavior.',
   checks:Object.freeze([
    ['preview/engineering.mjs',source=>/generatedAt\s*:\s*new Date\(\)\.toISOString\(\)/.test(source)],
    ['preview/chat-page.mjs',source=>/generatedAt/.test(source)&&/Last updated/.test(source)&&/آخر تحديث/u.test(source)&&/new Date\(generatedAt\)/.test(source)],
