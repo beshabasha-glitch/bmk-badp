@@ -4,8 +4,11 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {randomUUID,createHash} from 'node:crypto';
 import {discoverDashboardRecipe, path as dashboardPath, source, transform} from './engineering-transform.mjs';
 import {candidate, generate, hasGap, research, targets} from './locale-engineering.mjs';
+import {dashboardTaskContract,eligibleDashboardTasks,generateDashboardCandidate,materializeDashboardCandidate} from '../src/dashboard-task-engineering.mjs';
+import {authorizeDashboardTask,validateDashboardAuthorization} from '../src/engineering-authorization.mjs';
 import {waitForPullRequestCheck} from '../src/pull-request-gate.mjs';
 let path = dashboardPath;
+let paths = [dashboardPath];
 let table = 'engineering_queue';
 
 const repository = 'bmkamel/bmk-badp';
@@ -43,21 +46,36 @@ function safeTask(task) {
   if (Object.hasOwn(targets,task.kind)) {
     table = 'engineering_model_tasks';
     path = targets[task.kind].path;
+    paths = [path];
+    return;
+  }
+  const contract=dashboardTaskContract(task.kind);
+  if(contract){
+    table='engineering_model_tasks';paths=[...contract.files];path=paths[0];
+    let taskEvidence;
+    try{taskEvidence=JSON.parse(task.research);}catch{taskEvidence=null;}
+    const charter=execFileSync('git',['show',base+':docs/operating-charter.md'],{encoding:'utf8'});
+    assert.ok(taskEvidence&&validateDashboardAuthorization({kind:task.kind,opportunity:taskEvidence.opportunity,authorization:taskEvidence.authorization,charter,base}), 'missing or stale owner-policy authorization');
     return;
   }
   assert.ok(['dashboard-theme','composer-keyboard'].includes(task.kind));
   assert.ok(task.recipe == null || (task.kind==='dashboard-theme'&&task.recipe==='dashboard-theme-selector'));
+  paths=[path];
 }
 function expected(task) {
-  return Object.hasOwn(targets,task.kind)
-    ? candidate(task.kind,readBase(),task.proposal)
-    : transform(readBase(),task.recipe??task.kind);
+  if(Object.hasOwn(targets,task.kind))return {[path]:candidate(task.kind,readBase(),task.proposal)};
+  if(dashboardTaskContract(task.kind)){
+    const sources=Object.fromEntries(paths.map(file=>[file,execFileSync('git',['show',base+':'+file],{encoding:'utf8'})]));
+    return materializeDashboardCandidate(task.kind,sources,task.proposal);
+  }
+  return {[path]:transform(readBase(),task.recipe??task.kind)};
 }
 function verify(task) {
   safeTask(task);
-  const current = readFileSync(path,'utf8');
-  assert.equal(current, expected(task));
-  assert.equal(execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim(),path);
+  const result=expected(task);
+  for(const file of paths)assert.equal(readFileSync(file,'utf8'),result[file]);
+  const changed=execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).sort();
+  assert.deepEqual(changed,[...paths].sort());
   execFileSync('git',['diff','--check']);
 }
 async function inspectIdleRepository() {
@@ -68,7 +86,7 @@ async function inspectIdleRepository() {
     const report=JSON.parse(readFileSync(reportPath,'utf8'));
     assert.equal(report.base,base);
     assert.ok(report.findings.length<=100 && report.findings.every(f=>f.executionAuthorized===false && f.status==='review-required'));
-    assert.ok(Array.isArray(report.dashboardOpportunities)&&report.dashboardOpportunities.length<=20&&report.dashboardOpportunities.every(item=>item.executionAuthorized===false&&item.status==='review-required'&&item.verifierAvailable===false&&item.excludedReason==='trusted_task_specific_verifier_missing'));
+    assert.ok(Array.isArray(report.dashboardOpportunities)&&report.dashboardOpportunities.length<=20&&report.dashboardOpportunities.every(item=>item.executionAuthorized===false&&item.status==='review-required'&&(item.verifierAvailable===true?item.excludedReason===null:item.excludedReason==='trusted_task_specific_verifier_missing')));
     const serialized=JSON.stringify(report);
     assert.ok(Buffer.byteLength(serialized)<=100000);
     await statement('INSERT OR IGNORE INTO engineering_discovery_runs(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',day,base,run,serialized);
@@ -97,6 +115,7 @@ async function discoverAndClaim() {
   if (!previous) return;
   const [intake]=await query("SELECT id FROM engineering_intake WHERE owner=? AND status='queued' ORDER BY requested_at,id LIMIT 1",previous.owner);
   const findings=[];
+  await query("UPDATE engineering_model_tasks SET status='blocked',lease_until=0,reason='stale_source_base' WHERE kind LIKE 'dashboard-%' AND (status='queued' OR (status='running' AND lease_until<unixepoch())) AND base_sha IS NOT NULL AND base_sha<>?",base);
   for (const [kind,target] of Object.entries(targets)) {
     const original = execFileSync('git',['show',base+':'+target.path],{encoding:'utf8'});
     if (!hasGap(kind,original)) continue;
@@ -107,6 +126,30 @@ async function discoverAndClaim() {
     if ((await query("SELECT id FROM engineering_model_tasks WHERE owner=? AND kind=? AND (status IN ('queued','running','paused') OR base_sha=?) LIMIT 1",previous.owner,kind,base)).length) continue;
     const evidence = await research(kind);
     await query('INSERT OR IGNORE INTO engineering_model_tasks(id,owner,kind,research,base_sha) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',randomUUID(),previous.owner,kind,JSON.stringify(evidence),base);
+  }
+  const [storedDiscovery]=await query('SELECT report FROM engineering_discovery_runs WHERE base_sha=? ORDER BY created_at DESC LIMIT 1',base);
+  let discoveryReport;
+  if(storedDiscovery){try{discoveryReport=JSON.parse(storedDiscovery.report);}catch{discoveryReport=null;}}
+  if(!discoveryReport){
+    const reportPath=process.env.RUNNER_TEMP+'/repository-discovery.json';
+    execFileSync(process.execPath,['scripts/repository-discovery.mjs',reportPath],{timeout:30000,stdio:'inherit'});
+    discoveryReport=JSON.parse(readFileSync(reportPath,'utf8'));
+    assert.equal(discoveryReport.base,base);
+    assert.ok(discoveryReport.findings.length<=100&&discoveryReport.findings.every(item=>item.executionAuthorized===false&&item.status==='review-required'));
+    const serialized=JSON.stringify(discoveryReport);
+    assert.ok(Buffer.byteLength(serialized)<=100000);
+    await statement('INSERT OR IGNORE INTO engineering_discovery_runs(day,base_sha,run_id,report) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',Math.floor(Date.now()/86400000),base,run,serialized);
+  }
+  assert.equal(discoveryReport.base,base,'discovery evidence is stale');
+  const [dynamicSchema]=await query("SELECT name FROM sqlite_master WHERE type='index' AND name='engineering_model_tasks_dynamic_kind'");
+  for(const opportunity of dynamicSchema?eligibleDashboardTasks(discoveryReport.dashboardOpportunities):[]){
+    if((await query("SELECT id FROM engineering_model_tasks WHERE owner=? AND kind=? AND (status IN ('queued','running','paused') OR base_sha=?) LIMIT 1",previous.owner,opportunity.kind,base)).length)continue;
+    const charter=execFileSync('git',['show',base+':docs/operating-charter.md'],{encoding:'utf8'});
+    const authorization=authorizeDashboardTask({kind:opportunity.kind,opportunity,charter});
+    if(!authorization)continue;
+    const taskEvidence={opportunity,authorization,selectionReason:'Selected as the highest-priority current dashboard gap with an immutable source digest and a registered trusted acceptance verifier under the owner-approved R1 self-improvement charter.'};
+    await query('INSERT OR IGNORE INTO engineering_model_tasks(id,owner,kind,research,base_sha) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)',randomUUID(),previous.owner,opportunity.kind,JSON.stringify(taskEvidence),base);
+    break;
   }
   if(intake) await query("UPDATE engineering_intake SET status='inspected',run_id=?,summary=? WHERE id=? AND status='queued' AND EXISTS(SELECT 1 FROM engineering_control WHERE id=1 AND paused=0)",run,JSON.stringify(findings),intake.id);
   await query("UPDATE engineering_model_tasks SET status='blocked',lease_until=0,reason='attempts_exhausted' WHERE status='running' AND attempts>=3 AND lease_until<unixepoch()");
@@ -119,7 +162,15 @@ async function discoverAndClaim() {
   const record = (provider,outcome,usage) => query(
     'INSERT INTO engineering_usage(task_id,run_id,provider,outcome,prompt_tokens,completion_tokens,reported_cost) VALUES (?,?,?,?,?,?,?)',
     task.id,run,provider,outcome,tokens(usage?.prompt_tokens),tokens(usage?.completion_tokens),usage?.cost===0?0:null);
-  const generated = await generate(task.kind,readBase(),db,process.env,record,task.reason);
+  let generated;
+  if(dashboardTaskContract(task.kind)){
+    const sources=Object.fromEntries(paths.map(file=>[file,execFileSync('git',['show',base+':'+file],{encoding:'utf8'})]));
+    let taskEvidence;
+    try{taskEvidence=JSON.parse(task.research);}catch{taskEvidence=null;}
+    const charter=execFileSync('git',['show',base+':docs/operating-charter.md'],{encoding:'utf8'});
+    assert.ok(taskEvidence&&validateDashboardAuthorization({kind:task.kind,opportunity:taskEvidence.opportunity,authorization:taskEvidence.authorization,charter,base}), 'missing or stale owner-policy authorization');
+    generated=await generateDashboardCandidate({kind:task.kind,sources,opportunity:taskEvidence.opportunity,db,apiKey:process.env.OPENROUTER_API_KEY,record});
+  }else generated = await generate(task.kind,readBase(),db,process.env,record,task.reason);
   if (generated.reason) {
     const quota = generated.reason==='daily_quota';
     await query("UPDATE engineering_model_tasks SET status=CASE WHEN attempts>=3 AND ?=0 THEN 'blocked' ELSE 'queued' END, attempts=attempts-?, reason=?,lease_until=0,available_at=(CAST(unixepoch()/86400 AS INTEGER)+1)*86400 WHERE id=? AND run_id=? AND status='running'",quota?1:0,quota?1:0,generated.reason,task.id,run);
@@ -156,13 +207,13 @@ if (mode === 'prepare') {
   }
   safeTask(task);
   const {id,kind,pr,merge_sha,proposal,research:recordedResearch}=task;
-  writeFileSync(file,JSON.stringify({id,kind,recipe:task.recipe,pr,merge_sha,proposal,research:recordedResearch,base}));
+  writeFileSync(file,JSON.stringify({id,kind,recipe:task.recipe,pr,merge_sha,proposal,research:recordedResearch,base,paths}));
   if (!task.pr) {
     if (task.kind === 'dashboard-theme') {
       const evidence = await fetch(source,{redirect:'error',signal:AbortSignal.timeout(10000)});
       assert.ok(evidence.ok && (await evidence.text()).includes('prefers-color-scheme'),'official source unavailable');
     }
-    writeFileSync(path,expected(task));
+    for(const [filePath,content] of Object.entries(expected(task)))writeFileSync(filePath,content);
     verify(task);
   }
   console.log('Claimed '+(task.recipe??task.kind)+' in '+workflowUrl);
@@ -171,7 +222,7 @@ if (mode === 'prepare') {
   safeTask(task);
   assert.equal(task.base,base);
   if (!task.pr) {
-    writeFileSync(path,expected(task));
+    for(const [filePath,content] of Object.entries(expected(task)))writeFileSync(filePath,content);
     verify(task);
   }
   if (mode === 'materialize') process.exit(0);
@@ -186,7 +237,7 @@ if (mode === 'prepare') {
     assert.equal(ref.object.sha,base,'stale base');
     const branch='badp/engineering-'+task.id;
     const current=await github('/git/commits/'+base);
-    const tree=await github('/git/trees','POST',{base_tree:current.tree.sha,tree:[{path,mode:'100644',type:'blob',content:readFileSync(path,'utf8')}]});
+    const tree=await github('/git/trees','POST',{base_tree:current.tree.sha,tree:paths.map(filePath=>({path:filePath,mode:'100644',type:'blob',content:readFileSync(filePath,'utf8')}))});
     const actor={name:'BADP Engineering',email:'41898282+github-actions[bot]@users.noreply.github.com',date:current.committer.date};
     const commit=await github('/git/commits','POST',{tree:tree.sha,parents:[base],author:actor,committer:actor,message:'BADP: '+(task.recipe??task.kind)+' '+task.id});
     const existing=await github('/pulls?state=all&head=bmkamel:'+branch);
@@ -200,8 +251,11 @@ if (mode === 'prepare') {
         const ref=await github('/git/ref/heads/'+branch);
         assert.equal(ref.object.sha,commit.sha);
       });
+      const researchRecord=task.research?JSON.parse(task.research):null;
+      const opportunity=researchRecord?.opportunity;
+      const evidenceText=dashboardTaskContract(task.kind)?'\n\nDiscovery: '+opportunity.title+' ('+opportunity.requirement+'). Source base: '+opportunity.base+'. Each source path is SHA-256 pinned in the D1 task evidence. Owner policy: '+researchRecord.authorization.policyPath+' @ '+researchRecord.authorization.policySha256+'. Selection: '+researchRecord.selectionReason:researchRecord?.observation?'\n\n'+researchRecord.observation+' '+targets[task.kind].url:task.kind==='dashboard-theme'?'\n\nResearch: '+source:'';
       const opened=await github('/pulls','POST',{head:branch,base:'main',title:'BADP: '+(task.recipe??task.kind),
-        body:'Scoped change to '+path+'. Verified by '+workflowUrl+(task.research?'\n\n'+JSON.parse(task.research).observation+' '+targets[task.kind].url:task.kind==='dashboard-theme'?'\n\nResearch: '+source:'')});
+        body:'Scoped change to '+paths.join(', ')+'. Verified by '+workflowUrl+evidenceText});
       pr=opened.number;
     }
     await query("UPDATE "+table+" SET pr=? WHERE id=? AND run_id=?",pr,task.id,run);
@@ -210,14 +264,17 @@ if (mode === 'prepare') {
     const record=await github('/pulls/'+pr);
     assert.equal(record.head.ref,'badp/engineering-'+task.id);
     assert.equal(record.base.ref,'main');
-    assert.equal((await github('/pulls/'+pr+'/files')).map(f=>f.filename).join(','),path);
+    assert.deepEqual((await github('/pulls/'+pr+'/files')).map(f=>f.filename).sort(),[...paths].sort());
     if (record.merged) merged=record.merge_commit_sha;
     else {
       assert.equal((await github('/git/ref/heads/main')).object.sha,base,'stale merge base');
       const head=await github('/git/commits/'+record.head.sha);
       assert.deepEqual(head.parents.map(parent=>parent.sha),[base]);
-      const blob=await github('/contents/'+path+'?ref='+record.head.sha);
-      assert.equal(Buffer.from(blob.content,'base64').toString('utf8'),expected(task));
+      const expectedFiles=expected(task);
+      for(const filePath of paths){
+       const blob=await github('/contents/'+filePath+'?ref='+record.head.sha);
+       assert.equal(Buffer.from(blob.content,'base64').toString('utf8'),expectedFiles[filePath]);
+      }
       assert.equal(await isPaused(),false,'engineering merges paused');
       await waitForPullRequestCheck({
         commitSha:record.head.sha,
@@ -257,10 +314,14 @@ if (mode === 'prepare') {
   if(task.kind==='dashboard-theme' && !task.recipe) {
     await query("INSERT INTO engineering_queue(id,owner,kind) SELECT ?,owner,'composer-keyboard' FROM engineering_queue WHERE id=? AND run_id=? AND status='running' AND lease_until>unixepoch() AND NOT EXISTS(SELECT 1 FROM engineering_queue WHERE kind='composer-keyboard')",randomUUID(),task.id,run);
   }
-  const saved=await query("UPDATE "+table+" SET status='verified',lease_until=0,evidence=? WHERE id=? AND run_id=? AND status='running' AND lease_until>unixepoch() RETURNING id",workflowUrl,task.id,run);
+  const evidence=JSON.stringify({taskId:task.id,kind:task.kind,runId:run,runUrl:workflowUrl,sourceBase:base,allowedFiles:paths,
+    generatedBy:task.provider??'BADP-reviewed-transform',isolatedTests:{dashboardContainer:dashboardTaskContract(task.kind)?'passed':'not-applicable',localeContainer:Object.hasOwn(targets,task.kind)?'passed':'not-applicable',repositorySuite:'passed'},
+    independentReview:{status:'passed',method:'trusted task-specific verifier plus matching pull-request CI'},pullRequest:pr,mergeSha:merged,
+    deployment:{status:'verified',sourceSha:merged,healthEndpoint:'https://badp-r1-preview.bmkamel.workers.dev/api/health'}});
+  const saved=await query("UPDATE "+table+" SET status='verified',lease_until=0,evidence=? WHERE id=? AND run_id=? AND status='running' AND lease_until>unixepoch() RETURNING id",evidence,task.id,run);
   assert.equal(saved.length,1,'verification lost task lease');
   // The scheduled workflow will claim the successor even if dispatch fails.
-  if((task.kind==='dashboard-theme' && !task.recipe) || Object.hasOwn(targets,task.kind)) {
+  if((task.kind==='dashboard-theme' && !task.recipe) || Object.hasOwn(targets,task.kind) || dashboardTaskContract(task.kind)) {
     await github('/actions/workflows/engineering-queue.yml/dispatches','POST',{ref:'main'}).catch(()=>console.log('Successor awaits scheduled claim'));
   }
   console.log('Verified deployment '+merged+' from PR '+pr);

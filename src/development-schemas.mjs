@@ -8,3 +8,4 @@ export const developmentSchemas={
 developmentSchemas.repair=developmentSchemas.patch;
 developmentSchemas.locale_theme=obj({enLight:str,enDark:str,arLight:str,arDark:str});
 developmentSchemas.locale_language=obj({en:str,ar:str});
+developmentSchemas.dashboard_patch=obj({patches:{type:'array',minItems:2,maxItems:2,items:obj({path:str,find:str,replace:str})}});

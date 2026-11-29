@@ -84,6 +84,7 @@ jobs:
           echo "$DIGEST  $RUNNER_TEMP/engineering-candidate.json" | sha256sum --check --status
           node scripts/engineering-queue.mjs materialize
           node scripts/check-locale-sandbox.mjs
+          node scripts/check-dashboard-sandbox.mjs
           npm test
   publish:
     needs: [prepare, verify]
