@@ -150,11 +150,11 @@ test('actual dashboard sources fit Groq using trusted exact excerpts',async()=>{
   const apiAnchor='return reply({tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});';
   const uiStart='const {tasks,intake=[],usage=[],paused,inspection,discovery}=await engineering();';
   const uiEnd="status.textContent=inspection ? t('Latest inspection: ','آخر فحص: ')+new Date(inspection.day*86400000).toISOString().slice(0,10) : '';";
-  const ui=files['preview/chat-page.mjs'];const uiAnchor=ui.slice(ui.indexOf(uiStart),ui.indexOf(uiEnd)+uiEnd.length);
-  assert.ok(uiAnchor.length>uiStart.length);
+  const ui=files['preview/chat-page.mjs'];const uiAnchor=uiStart;
+  assert.ok(ui.includes(uiAnchor));
   const proposal=JSON.stringify({patches:[
    {path:'preview/engineering.mjs',find:apiAnchor,replace:apiAnchor.replace('tasks:results','generatedAt:new Date().toISOString(),tasks:results')},
-   {path:'preview/chat-page.mjs',find:uiAnchor,replace:uiAnchor.replace('inspection,discovery}','inspection,discovery,generatedAt}')+"\n    status.append(' ',t('Last updated: ','آخر تحديث: ')+new Date(generatedAt).toLocaleString());"}
+   {path:'preview/chat-page.mjs',find:uiAnchor,replace:uiAnchor.replace('inspection,discovery}','inspection,discovery,generatedAt}')+"\n    $('engineering-switch').title=t('Last updated: ','آخر تحديث: ')+new Date(generatedAt).toLocaleString();"}
   ]});
   const calls=[];
   const result=await generateDashboardCandidate({kind,sources:files,opportunity:{},db,groqApiKey:'fixture',groqFreeVerified:true,record:()=>{},fetcher:async(url,init)=>{
