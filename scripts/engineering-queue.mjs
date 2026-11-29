@@ -169,7 +169,7 @@ async function discoverAndClaim() {
     try{taskEvidence=JSON.parse(task.research);}catch{taskEvidence=null;}
     const charter=execFileSync('git',['show',base+':docs/operating-charter.md'],{encoding:'utf8'});
     assert.ok(taskEvidence&&validateDashboardAuthorization({kind:task.kind,opportunity:taskEvidence.opportunity,authorization:taskEvidence.authorization,charter,base}), 'missing or stale owner-policy authorization');
-    generated=await generateDashboardCandidate({kind:task.kind,sources,opportunity:taskEvidence.opportunity,db,apiKey:process.env.OPENROUTER_API_KEY,record});
+    generated=await generateDashboardCandidate({kind:task.kind,sources,opportunity:taskEvidence.opportunity,db,apiKey:process.env.OPENROUTER_API_KEY,groqApiKey:process.env.GROQ_API_KEY,groqFreeVerified:process.env.BADP_GROQ_FREE_VERIFIED==='true',record});
   }else generated = await generate(task.kind,readBase(),db,process.env,record,task.reason);
   if (generated.reason) {
     const quota = generated.reason==='daily_quota';

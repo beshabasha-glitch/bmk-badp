@@ -104,3 +104,35 @@ test('generation exposes only allowlisted provider error codes for diagnosis',as
   }
  }finally{sql.close();}
 });
+
+test('switches to verified free Groq when OpenRouter is unavailable, preserving provider-specific quota',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(budgetSchema);
+  const db={prepare:query=>({bind:(...params)=>({run:()=>({meta:sql.prepare(query).run(...params)})})})};
+  const proposal=JSON.stringify({patches:[
+   {path:'preview/engineering.mjs',find:sources['preview/engineering.mjs'],replace:'return reply({generatedAt:new Date().toISOString(),tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});'},
+   {path:'preview/chat-page.mjs',find:sources['preview/chat-page.mjs'],replace:"const {tasks,intake=[],usage=[],paused,inspection,discovery,generatedAt}=await engineering(); const refreshed=new Date(generatedAt); status.textContent=t('Last updated: ','آخر تحديث: ')+refreshed.toLocaleString();"},
+  ]});
+  const calls=[],events=[];
+  const args={kind:'dashboard-data-freshness',sources,opportunity:{},db,apiKey:'test-openrouter',groqApiKey:'test-groq',groqFreeVerified:true,record:(...args)=>events.push(args),fetcher:async(url,init)=>{
+   calls.push([url,init.headers.authorization]);if(url.includes('openrouter.ai'))return new Response('',{status:503});
+   return Response.json({choices:[{finish_reason:'stop',message:{content:proposal}}],usage:{prompt_tokens:100,completion_tokens:100}});
+  }};
+  const result=await generateDashboardCandidate(args);
+  assert.equal(result.provider,'groq');assert.equal(calls.length,2);
+  assert.equal(calls[0][1],'Bearer test-openrouter');assert.equal(calls[1][1],'Bearer test-groq');
+  assert.deepEqual(events.map(e=>e.slice(0,2)),[['openrouter-free','cloud_upstream_unavailable'],['groq','accepted']]);
+  assert.deepEqual(sql.prepare('SELECT provider,requests FROM ai_daily_budget ORDER BY provider').all().map(x=>[x.provider,x.requests]),[['groq',1],['openrouter-free',1]]);
+  calls.length=0;await generateDashboardCandidate({...args,groqFreeVerified:false});assert.equal(calls.length,1);
+ }finally{sql.close();}
+});
+test('Groq fallback respects its context boundary without sending oversized source',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(budgetSchema);const db={prepare:q=>({bind:(...p)=>({run:()=>({meta:sql.prepare(q).run(...p)})})})};
+  const events=[];
+  const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources:{...sources,'preview/chat-page.mjs':'x'.repeat(17000)},opportunity:{},db,groqApiKey:'test',groqFreeVerified:true,record:(...a)=>events.push(a),fetcher:async()=>assert.fail('oversized prompt sent')});
+  assert.equal(result.reason,'groq_context_limit');assert.equal(events[0][1],'groq_context_limit');
+ }finally{sql.close();}
+});
