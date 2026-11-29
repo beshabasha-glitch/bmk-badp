@@ -203,7 +203,7 @@ function client() {
       const line=node('li');
       const status={queued:t('Queued','في الانتظار'),running:t('Running','قيد التنفيذ'),
         paused:t('Paused','متوقفة'),blocked:t('Blocked','متعذرة'),verified:t('Deployment verified','تم التحقق من النشر')};
-      const title=task.command||({'theme-actions':t('Arabic theme controls','تعريب زر المظهر'),'language-names':t('Language names','أسماء اللغات')}[task.kind])||(task.recipe==='dashboard-theme-selector'?t('Dashboard theme selector','اختيار مظهر اللوحة'):task.kind==='dashboard-theme'?t('Dashboard theme','مظهر اللوحة'):t('Composer keyboard shortcut','اختصار لوحة المفاتيح'));
+      const title=task.command||({'theme-actions':t('Arabic theme controls','تعريب زر المظهر'),'language-names':t('Language names','أسماء اللغات'),'dashboard-data-freshness':t('Dashboard data freshness','حداثة بيانات اللوحة'),'dashboard-retry-visibility':t('Task retry visibility','إظهار محاولات المهام')}[task.kind])||(task.recipe==='dashboard-theme-selector'?t('Dashboard theme selector','اختيار مظهر اللوحة'):task.kind==='dashboard-theme'?t('Dashboard theme','مظهر اللوحة'):t('Composer keyboard shortcut','اختصار لوحة المفاتيح'));
       const stage=status[task.status]||({inspected:t('Inspected','تم الفحص'),needs_scope:t('Requires engineering review','تحتاج مراجعة النطاق')}[task.status]);
       line.append(node('span',title+' · '+stage+' '));
       if(task.reason) line.append(node('small',task.reason==='daily_quota'?t('Daily quota reserved. Retries next UTC day.','الحصة اليومية محجوزة. تُستأنف المحاولة في اليوم التالي بتوقيت UTC.'):task.reason));
