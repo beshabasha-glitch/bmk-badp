@@ -174,8 +174,9 @@ async function discoverAndClaim() {
   }else generated = await generate(task.kind,readBase(),db,process.env,record,task.reason);
   if (generated.reason) {
     const quota = generated.reason==='daily_quota';
-    await query("UPDATE engineering_model_tasks SET status=CASE WHEN attempts>=3 AND ?=0 THEN 'blocked' ELSE 'queued' END, attempts=attempts-?, reason=?,lease_until=0,available_at=(CAST(unixepoch()/86400 AS INTEGER)+1)*86400 WHERE id=? AND run_id=? AND status='running'",quota?1:0,quota?1:0,generated.reason,task.id,run);
-    console.log('Deferred '+task.kind+' '+generated.reason);
+    const reason=generated.diagnostic??generated.reason;
+    await query("UPDATE engineering_model_tasks SET status=CASE WHEN attempts>=3 AND ?=0 THEN 'blocked' ELSE 'queued' END, attempts=attempts-?, reason=?,lease_until=0,available_at=(CAST(unixepoch()/86400 AS INTEGER)+1)*86400 WHERE id=? AND run_id=? AND status='running'",quota?1:0,quota?1:0,reason,task.id,run);
+    console.log('Deferred '+task.kind+' '+(quota?'daily_quota':'provider_or_validation_failure')+(generated.diagnostic?' lastFailure='+generated.diagnostic:''));
     return;
   }
   const updated = await query("UPDATE engineering_model_tasks SET base_sha=?,proposal=?,provider=?,reason=NULL WHERE id=? AND run_id=? AND status='running' AND lease_until>unixepoch() RETURNING *",base,generated.proposal,generated.provider,task.id,run);
