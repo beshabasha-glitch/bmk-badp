@@ -13,4 +13,6 @@ test('discovery UI reports whether official evidence was actually retrieved',()=
  assert.match(chatScript,/مقتطف الدليل/);
  assert.match(chatScript,/entry\.url===item\.research/);
  assert.match(chatScript,/node\('p',source\.excerpt\.slice\(0,4000\)\)/);
+ assert.match(chatScript,/Dashboard requirements not yet met/);
+ assert.match(chatScript,/Execution blocked: trusted task-specific test is not registered/);
 });
