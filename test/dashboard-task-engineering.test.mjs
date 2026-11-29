@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {dashboardTaskContract,eligibleDashboardTasks,generateDashboardCandidate,materializeDashboardCandidate,verifyDashboardCandidate} from '../src/dashboard-task-engineering.mjs';
+import {readFileSync} from 'node:fs';
+import {compactDashboardContext,dashboardTaskContract,eligibleDashboardTasks,generateDashboardCandidate,materializeDashboardCandidate,verifyDashboardCandidate} from '../src/dashboard-task-engineering.mjs';
 import {budgetSchema} from '../src/d1-ai-budget.mjs';
 
 const base='a'.repeat(40);
@@ -135,4 +136,37 @@ test('Groq fallback respects its context boundary without sending oversized sour
   const result=await generateDashboardCandidate({kind:'dashboard-data-freshness',sources:{...sources,'preview/chat-page.mjs':'x'.repeat(17000)},opportunity:{},db,groqApiKey:'test',groqFreeVerified:true,record:(...a)=>events.push(a),fetcher:async()=>assert.fail('oversized prompt sent')});
   assert.equal(result.reason,'groq_context_limit');assert.equal(events[0][1],'groq_context_limit');
  }finally{sql.close();}
+});
+
+test('actual dashboard sources fit Groq using trusted exact excerpts',async()=>{
+ const kind='dashboard-data-freshness';
+ const files=Object.fromEntries(dashboardTaskContract(kind).files.map(path=>[path,readFileSync(new URL('../'+path,import.meta.url),'utf8')]));
+ const compact=compactDashboardContext(kind,files);assert.ok(compact);
+ for(const path of Object.keys(files)){assert.ok(files[path].includes(compact[path]));assert.ok(Buffer.byteLength(compact[path])<=6000);}
+ assert.ok(compactDashboardContext('dashboard-retry-visibility',files));
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(budgetSchema);const db={prepare:q=>({bind:(...p)=>({run:()=>({meta:sql.prepare(q).run(...p)})})})};
+  const apiAnchor='return reply({tasks:results,intake:intake.results,usage:usage.results,paused:control?.paused!==0,inspection,discovery});';
+  const uiStart='const {tasks,intake=[],usage=[],paused,inspection,discovery}=await engineering();';
+  const uiEnd="status.textContent=inspection ? t('Latest inspection: ','آخر فحص: ')+new Date(inspection.day*86400000).toISOString().slice(0,10) : '';";
+  const ui=files['preview/chat-page.mjs'];const uiAnchor=ui.slice(ui.indexOf(uiStart),ui.indexOf(uiEnd)+uiEnd.length);
+  assert.ok(uiAnchor.length>uiStart.length);
+  const proposal=JSON.stringify({patches:[
+   {path:'preview/engineering.mjs',find:apiAnchor,replace:apiAnchor.replace('tasks:results','generatedAt:new Date().toISOString(),tasks:results')},
+   {path:'preview/chat-page.mjs',find:uiAnchor,replace:uiAnchor.replace('inspection,discovery}','inspection,discovery,generatedAt}')+"\n    status.append(' ',t('Last updated: ','آخر تحديث: ')+new Date(generatedAt).toLocaleString());"}
+  ]});
+  const calls=[];
+  const result=await generateDashboardCandidate({kind,sources:files,opportunity:{},db,groqApiKey:'fixture',groqFreeVerified:true,record:()=>{},fetcher:async(url,init)=>{
+   calls.push(url);const body=JSON.parse(init.body);assert.ok(Buffer.byteLength(JSON.stringify(body.messages))<=16000);
+   const payload=JSON.parse(body.messages[1].content);assert.equal(payload.files['preview/chat-page.mjs'],compact['preview/chat-page.mjs']);
+   return Response.json({choices:[{finish_reason:'stop',message:{content:proposal}}],usage:{}});
+  }});
+  assert.equal(result.provider,'groq');assert.equal(calls.length,1);assert.ok(result.result['preview/chat-page.mjs'].length>compact['preview/chat-page.mjs'].length);
+ }finally{sql.close();}
+});
+test('missing or ambiguous excerpt anchors fail closed',()=>{
+ const files=Object.fromEntries(dashboardTaskContract('dashboard-data-freshness').files.map(path=>[path,readFileSync(new URL('../'+path,import.meta.url),'utf8')]));
+ assert.equal(compactDashboardContext('dashboard-data-freshness',{...files,'preview/chat-page.mjs':'missing'}),null);
+ assert.equal(compactDashboardContext('dashboard-data-freshness',{...files,'preview/chat-page.mjs':files['preview/chat-page.mjs']+'\n'+files['preview/chat-page.mjs']}),null);
 });
