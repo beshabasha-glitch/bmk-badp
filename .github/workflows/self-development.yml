@@ -2,7 +2,13 @@ name: BADP Self Development
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/self-development.yml']
+    paths:
+    - '.github/workflows/self-development.yml'
+    - 'docs/MASTER_BLUEPRINT.md'
+    - 'scripts/blueprint-inspect.mjs'
+    - 'scripts/self-cycle.mjs'
+    - 'scripts/engineering-queue.mjs'
+    - 'src/dashboard-task-engineering.mjs'
   workflow_dispatch:
   schedule:
     - cron: '55 * * * *'
