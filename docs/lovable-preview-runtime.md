@@ -1,0 +1,2 @@
+# Offline preview entry point
+`npm run dev` or `npm start` serves only the existing public UI on PORT (default 5173). No provider requests, secrets, database access, OAuth, or deployment. This is a portable Node preview entry point, not evidence of Lovable build compatibility. The authenticated Cloudflare runtime remains separate. Lovable's current scaffold uses TanStack Start; verify linked repository and runtime contract before merging or replacing that scaffold.
